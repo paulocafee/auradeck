@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Conexão automática: os dois toques autorizam uma vez; depois o plugin conecta ao abrir o Stream Deck e reconecta quando o serviço volta. Pode ser desligada no painel.
+- Tentativas automáticas só ocorrem com a porta do serviço aberta e ficam mais espaçadas a cada falha, de 15 s até 5 min.
+- Todos os componentes, incluindo os headers ARGB, recebem a cor no mesmo comando. A opção de ligar os headers foi removida.
+
 ## 0.3.0
 
 - Conexão: no código 13, verifica com um PUT se a sessão existente ainda aceita comandos. Só `result 0` nesse PUT vale como sessão retomada; caso contrário é erro de aquisição.

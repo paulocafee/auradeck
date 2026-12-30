@@ -14,7 +14,7 @@
           "TitleAlignment": "middle"
         }
       ],
-      "Tooltip": "Conecta ao ASUS Aura com dois toques e mostra o estado da sessão.",
+      "Tooltip": "Autoriza o controle ASUS Aura uma vez, com dois toques, e mostra o estado da sessão.",
       "UUID": "com.auradeck.plugin.connection"
     },
     {
@@ -177,5 +177,5 @@
     "MinimumVersion": "7.1"
   },
   "UUID": "com.auradeck.plugin",
-  "Version": "0.3.0.0"
+  "Version": "0.4.0.0"
 }

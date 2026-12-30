@@ -6,10 +6,10 @@ import streamDeck, {
 	type WillAppearEvent,
 } from "@elgato/streamdeck";
 
+import type { AutoConnect } from "../controllers/auto-connect.js";
 import type { BridgeMonitor } from "../controllers/bridge-monitor.js";
 import { CategoryDiagnostic } from "../controllers/category-diagnostic.js";
 import type { ConnectionState, RgbController } from "../controllers/rgb-controller.js";
-import type { SettingsStore } from "../controllers/settings-store.js";
 import { probeAsusRest, type AsusRestProvider } from "../rgb/asus-rest-provider.js";
 import { describeState } from "./color-dial-actions.js";
 
@@ -23,7 +23,7 @@ const FAILURES: readonly ConnectionState[] = ["acquisitionError", "communication
 const logError = (error: unknown): void => void streamDeck.logger.error(String(error));
 
 /**
- * Acquires real control after an explicit second press. Release is not offered: it crashed the service.
+ * Asks for a second press only the first time; the authorization is then remembered. Release is not offered: it crashed the service.
  */
 @action({ UUID })
 export class ConnectionAction extends SingletonAction {
@@ -36,7 +36,7 @@ export class ConnectionAction extends SingletonAction {
 		private readonly rgb: RgbController,
 		private readonly provider: AsusRestProvider,
 		private readonly bridge: Pick<BridgeMonitor, "status">,
-		private readonly settings: Pick<SettingsStore, "update">,
+		private readonly autoConnect: Pick<AutoConnect, "enabled" | "setEnabled">,
 	) {
 		super();
 		this.categoryDiagnostic = new CategoryDiagnostic(rgb);
@@ -54,7 +54,7 @@ export class ConnectionAction extends SingletonAction {
 			return;
 		}
 
-		if (Date.now() > this.armedUntil) {
+		if (!this.autoConnect.enabled && Date.now() > this.armedUntil) {
 			this.armedUntil = Date.now() + CONFIRM_MS;
 			await ev.action.setTitle("Confirmar\nconectar?");
 			setTimeout(() => void this.repaint().catch(logError), CONFIRM_MS + 1);
@@ -62,9 +62,11 @@ export class ConnectionAction extends SingletonAction {
 		}
 
 		this.armedUntil = 0;
-		// Failures alert once, through the state change.
+		// A failure alerts through the state change, even if it repeats the previous one.
+		this.lastState = "disconnected";
 		if (await this.rgb.connect()) {
 			await ev.action.showOk();
+			await this.autoConnect.setEnabled(true);
 		}
 	}
 
@@ -74,12 +76,8 @@ export class ConnectionAction extends SingletonAction {
 			case "refresh":
 				await this.sendStatus();
 				break;
-			case "includeHeaders":
-				await this.settings.update({ includeHeaders: payload.enabled === true });
-				this.provider.includeHeaders = payload.enabled === true;
-				if (this.rgb.snapshot.state === "connected") {
-					await this.rgb.apply();
-				}
+			case "autoConnect":
+				await this.autoConnect.setEnabled(payload.enabled === true);
 				await this.sendStatus();
 				break;
 			case "prepareCategory":
@@ -98,7 +96,10 @@ export class ConnectionAction extends SingletonAction {
 	private async onChange(): Promise<void> {
 		const { state } = this.rgb.snapshot;
 		const failed = state !== this.lastState && FAILURES.includes(state);
-		this.lastState = state;
+		// Automatic retries that fail the same way stay quiet.
+		if (state !== "connecting") {
+			this.lastState = state;
+		}
 		if (failed) {
 			for (const visible of this.actions) {
 				if (visible.isKey()) await visible.showAlert();
@@ -141,11 +142,11 @@ export class ConnectionAction extends SingletonAction {
 		const service = (name: string): string => bridge?.services.find((item) => item.name === name)?.state ?? "unknown";
 		await streamDeck.ui.sendToPropertyInspector({
 			...this.rgb.snapshot,
+			autoConnect: this.autoConnect.enabled,
 			bridge: bridge !== undefined,
 			checkedAt: new Date().toISOString(),
 			event: "status",
 			gameService: service("GameSDK Service"),
-			includeHeaders: this.provider.includeHeaders,
 			lastResponse: this.provider.lastResponse,
 			lightingService: service("LightingService"),
 			port,

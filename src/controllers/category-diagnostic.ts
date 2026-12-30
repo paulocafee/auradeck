@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { DIAGNOSTIC_CATEGORIES } from "../rgb/asus-rest-provider.js";
+import { ASUS_CATEGORIES } from "../rgb/asus-rest-provider.js";
 import type { AsusCategory } from "../rgb/rgb-provider.js";
 import { hexToRgb, rgbToHex } from "../utils/color.js";
 import type { RgbController } from "./rgb-controller.js";
@@ -54,7 +54,7 @@ export class CategoryDiagnostic {
 		if (typeof color !== "string") {
 			throw new Error("Cor inválida.");
 		}
-		const selected = DIAGNOSTIC_CATEGORIES.find((item) => item === category);
+		const selected = ASUS_CATEGORIES.find((item) => item === category);
 		if (!selected) {
 			throw new Error("Categoria inválida.");
 		}

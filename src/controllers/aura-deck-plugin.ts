@@ -1,3 +1,5 @@
+import { uptime } from "node:os";
+
 import streamDeck from "@elgato/streamdeck";
 
 import {
@@ -9,13 +11,16 @@ import {
 import { ApplyColorKeyAction, ApplyFavoriteKeyAction, SaveFavoriteKeyAction } from "../actions/color-key-actions.js";
 import { ConnectionAction } from "../actions/connection-action.js";
 import { FavoriteStore } from "../favorites/favorite-store.js";
-import { AsusRestProvider } from "../rgb/asus-rest-provider.js";
+import { AsusRestProvider, probeAsusRest } from "../rgb/asus-rest-provider.js";
 import { SimulatedRgbProvider } from "../rgb/simulated-rgb-provider.js";
 import type { ServiceStatus } from "./asus-bridge-client.js";
+import { AutoConnect } from "./auto-connect.js";
 import { BridgeMonitor } from "./bridge-monitor.js";
 import { RgbController } from "./rgb-controller.js";
 import { type GlobalSettings, SettingsStore } from "./settings-store.js";
 
+// Right after Windows starts, ASUS may still be detecting the components.
+const BOOT_SETTLE_S = 60;
 const SERVICE_CHECK_MS = 10_000;
 const SAVE_COLOR_MS = 1000;
 const SIMULATED = process.env.AURADECK_PROVIDER === "simulation";
@@ -31,6 +36,11 @@ export class AuraDeckPlugin {
 		log: (message): void => this.log(message),
 		...(SIMULATED ? {} : { readService: (): Promise<ServiceStatus | undefined> => this.bridge.readGameService() }),
 	});
+	private readonly session = new AutoConnect(
+		this.rgb,
+		probeAsusRest,
+		(autoConnect): Promise<void> => this.settings.update({ autoConnect }),
+	);
 	private readonly settings = new SettingsStore(
 		(): Promise<GlobalSettings> => streamDeck.settings.getGlobalSettings(),
 		(settings): Promise<void> => streamDeck.settings.setGlobalSettings(settings as Parameters<typeof streamDeck.settings.setGlobalSettings>[0]),
@@ -38,7 +48,7 @@ export class AuraDeckPlugin {
 
 	/**
 	 * Registers all actions before opening the Stream Deck connection.
-	 * Real control is never acquired here; only the connection key does that.
+	 * Control is acquired without a key press only if the user authorized it before.
 	 */
 	public start(): void {
 		streamDeck.logger.setLevel("info");
@@ -48,7 +58,7 @@ export class AuraDeckPlugin {
 			new ApplyColorKeyAction(this.rgb),
 			new ApplyFavoriteKeyAction(this.rgb, this.favorites),
 			new SaveFavoriteKeyAction(this.rgb, this.favorites),
-			new ConnectionAction(this.rgb, this.asus, this.bridge, this.settings),
+			new ConnectionAction(this.rgb, this.asus, this.bridge, this.session),
 			new HueDialAction(this.rgb),
 			new SaturationDialAction(this.rgb),
 			new BrightnessDialAction(this.rgb),
@@ -63,11 +73,18 @@ export class AuraDeckPlugin {
 		await streamDeck.connect();
 		const stored = this.settings.load();
 		await this.favorites.restore(stored.then(({ favorites }) => favorites));
-		const { color, includeHeaders } = await stored;
-		this.asus.includeHeaders = includeHeaders === true;
+		const { autoConnect, color } = await stored;
+		this.session.restore(autoConnect);
 		this.rgb.restore(color);
 		this.saveColorOnChange();
-		setInterval(() => void this.rgb.checkService(), SERVICE_CHECK_MS);
+		if (SIMULATED) return;
+		const check = async (): Promise<void> => {
+			await this.rgb.checkService();
+			if (uptime() >= BOOT_SETTLE_S) await this.session.tick();
+		};
+		const run = (): void => void check().catch((error: unknown) => streamDeck.logger.error(`Falha na verificação: ${String(error)}`));
+		run();
+		setInterval(run, SERVICE_CHECK_MS);
 	}
 
 	private log(message: string): void {

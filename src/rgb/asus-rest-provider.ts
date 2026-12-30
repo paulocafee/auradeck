@@ -5,9 +5,8 @@ import type { Acquisition, AsusCategory, RgbProvider } from "./rgb-provider.js";
 
 export const ASUS_REST_URL = "http://127.0.0.1:27339/AuraSDK";
 
-export const DIAGNOSTIC_CATEGORIES: readonly AsusCategory[] = ["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"];
-
-const BASE_CATEGORIES: readonly AsusCategory[] = ["Motherboard", "VGA", "Dram"];
+// One command for every component, so they change together.
+export const ASUS_CATEGORIES: readonly AsusCategory[] = ["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"];
 
 // Acquiring control took between 5 and 30 seconds on the reference machine.
 const TIMEOUTS = { POST: 90_000, PUT: 10_000 };
@@ -77,10 +76,6 @@ export class AsusRequestError extends Error {
  * DELETE is deliberately absent: it crashed the GameSDK Service.
  */
 export class AsusRestProvider implements RgbProvider {
-	/**
-	 * Adds the ARGB header category to the normal command. Off until the user validates it.
-	 */
-	public includeHeaders = false;
 	public lastResponse = "nenhuma";
 	public readonly simulated = false;
 
@@ -89,10 +84,6 @@ export class AsusRestProvider implements RgbProvider {
 		private readonly timeouts = TIMEOUTS,
 		private readonly log: (message: string) => void = () => {},
 	) {}
-
-	public get categories(): readonly AsusCategory[] {
-		return this.includeHeaders ? [...BASE_CATEGORIES, "Motherboard_LED_Strip"] : BASE_CATEGORIES;
-	}
 
 	/**
 	 * Code 13 is never taken as success. The service keeps its session when the plugin restarts, so
@@ -122,14 +113,14 @@ export class AsusRestProvider implements RgbProvider {
 	}
 
 	public async setCategoryColor(category: AsusCategory, color: RgbColor): Promise<void> {
-		if (!DIAGNOSTIC_CATEGORIES.includes(category)) {
+		if (!ASUS_CATEGORIES.includes(category)) {
 			throw new Error("Categoria ASUS inválida.");
 		}
 		await this.sendColors([category], color);
 	}
 
 	public async setColor(color: RgbColor): Promise<void> {
-		await this.sendColors(this.categories, color);
+		await this.sendColors(ASUS_CATEGORIES, color);
 	}
 
 	private async exchange(method: keyof typeof TIMEOUTS, path: string, body: string): Promise<{ code: string; status: number }> {

@@ -66,7 +66,7 @@ describe("connection inspector", () => {
 		const snapshot = {
 			event: "status", state: "connected", accepted: false, sending: true, simulated: false, resumed: false, hex: "#FF0000",
 			lastOperation: "enviando", lastResponse: "aguardando", lastError: undefined, bridge: true, port: true,
-			gameService: "running", lightingService: "running", includeHeaders: false, checkedAt: "2026-01-01T12:00:00Z",
+			gameService: "running", lightingService: "running", autoConnect: true, checkedAt: "2026-01-01T12:00:00Z",
 		};
 		socket.emit({ ...snapshot, state: "serviceUnavailable", sending: false, gameService: "stopped", port: false, lastError: "parou" });
 		expect(get("mode").textContent).toBe("SERVIÇO ASUS INDISPONÍVEL");

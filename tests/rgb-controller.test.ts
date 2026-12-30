@@ -51,23 +51,16 @@ describe("ASUS session", () => {
 		expect(calls).toEqual([]);
 	});
 
-	it("acquires once and applies BGR values to the normal categories", async () => {
+	it("acquires once and applies BGR values to every category in one command", async () => {
 		const { rgb } = await setup();
 		await rgb.applyRgb({ red: 255, green: 100, blue: 0 });
 		expect(await Promise.all([rgb.connect(), rgb.connect()])).toEqual([true, true]);
 		await rgb.connect();
 		expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual(["POST /AuraSDK", "PUT /AuraSDK/AuraDevice"]);
 		expect(JSON.parse(calls[0]!.body)).toEqual({ category: "SDK" });
-		expect(devices(1)).toEqual(["Motherboard", "VGA", "Dram"]);
+		expect(devices(1)).toEqual(["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"]);
 		expect(colors()).toEqual(["25855"]);
 		expect(rgb.snapshot).toMatchObject({ state: "connected", accepted: true, resumed: false });
-	});
-
-	it("adds the header category only when enabled", async () => {
-		const { provider, rgb } = await setup();
-		provider.includeHeaders = true;
-		await rgb.connect();
-		expect(devices(1)).toEqual(["Motherboard", "VGA", "Dram", "Motherboard_LED_Strip"]);
 	});
 
 	it("resumes a session left open by a previous run only after a color is accepted", async () => {

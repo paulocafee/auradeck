@@ -33,7 +33,7 @@ function render(status) {
 	byId("bridge").textContent = status.bridge ? "respondendo" : "sem resposta";
 	byId("operation").textContent = status.lastOperation;
 	byId("response").textContent = status.lastResponse;
-	byId("includeHeaders").checked = status.includeHeaders === true;
+	byId("autoConnect").checked = status.autoConnect === true;
 }
 
 // Entry point called by the Stream Deck application.
@@ -51,7 +51,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 		send({ command: "refresh" });
 		setInterval(() => send({ command: "refresh" }), 5000);
 	});
-	byId("includeHeaders").addEventListener("change", () => send({ command: "includeHeaders", enabled: byId("includeHeaders").checked }));
+	byId("autoConnect").addEventListener("change", () => send({ command: "autoConnect", enabled: byId("autoConnect").checked }));
 	byId("category").addEventListener("change", clearConfirmation);
 	byId("testColor").addEventListener("input", clearConfirmation);
 	byId("prepareCategory").addEventListener("click", () => {
