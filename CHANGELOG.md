@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- Ícone próprio do AuraDeck no Stream Deck, no lugar da imagem de modelo.
+
 ## 0.7.0
 
 - Teclas com a cor escolhida no fundo: gota na **Cor fixa**, estrela no favorito. As imagens vão em base64, porque o Stream Deck não mostrava o SVG puro.

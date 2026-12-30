@@ -1,3 +1,5 @@
+<img src="docs/images/icone.svg" width="96" alt="Ícone do AuraDeck">
+
 # AuraDeck
 
 **As luzes ASUS Aura do seu PC, nos dials e teclas do Stream Deck.**
@@ -50,11 +52,11 @@ Não há botão de conectar: a primeira cor aplicada já faz isso. Depois, o Aur
 ## Instalação
 
 1. Instale o Armoury Crate e confirme que ele controla as luzes do PC.
-2. Dê dois cliques no arquivo `AuraDeck-<versão>.streamDeckPlugin` e confirme no Stream Deck. Se você só tem o código, veja como [gerar o arquivo](#para-desenvolvedores).
+2. Baixe o arquivo `AuraDeck-<versão>.streamDeckPlugin` da [versão mais recente](https://github.com/paulocafee/auradeck/releases/latest), dê dois cliques nele e confirme no Stream Deck.
 3. Na lista de ações, abra a categoria **AuraDeck** e arraste os controles para o seu perfil.
 4. Clique em um dial ou aperte uma tecla de cor. A primeira conexão pode levar até 30 segundos.
 
-Para atualizar, abra o arquivo da versão nova. Favoritos e opções são mantidos.
+Para atualizar, baixe e abra o arquivo da versão nova. Favoritos e opções são mantidos.
 
 > **Antes do primeiro uso:** a cor do AuraDeck substitui o efeito atual do Armoury Crate. Para voltar a ele, reaplique o efeito no Armoury Crate.
 
@@ -113,7 +115,12 @@ O instalador é criado em `dist\AuraDeck-<versão>.streamDeckPlugin`.
 
 Para testar sem hardware ASUS, abra o Stream Deck com a variável de ambiente `AURADECK_PROVIDER=simulation`.
 
-As versões estão no [CHANGELOG](CHANGELOG.md).
+### Publicar uma versão
+
+1. Atualize a versão em `package.json`, `package-lock.json`, `manifest.json` e `AuraDeck.AsusBridge.csproj`, e descreva as mudanças no [CHANGELOG](CHANGELOG.md).
+2. Envie o commit e depois a tag, por exemplo `git tag v0.7.1` e `git push origin v0.7.1`.
+
+O GitHub testa o projeto, gera o instalador e publica a release. Se as versões não baterem com a tag ou algum teste falhar, nada é publicado.
 
 ---
 
