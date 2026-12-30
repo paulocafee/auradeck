@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- With `RESTART SERVICE` or `SERVICE STOPPED` on screen, press any color key or dial to restart the ASUS service. Windows asks for administrator approval, then the color is applied. Nothing restarts without your press.
+
 ## 1.1.2
 
 - After sleep or a shutdown with Windows Fast Startup, the ASUS service can accept every color without changing the lights. AuraDeck now notices it and shows `RESTART SERVICE` instead of claiming that the color was applied. The README explains how to avoid it.

@@ -61,12 +61,13 @@ There is no connect button: applying the first color is enough. From then on, Au
 | On screen | What to do |
 | --- | --- |
 | `CONNECTING…` | Wait up to 30 seconds. |
-| `SERVICE STOPPED` | Start the GameSDK Service, as shown below. AuraDeck reconnects by itself. |
-| `RESTART SERVICE` | The service answers but no longer changes the lights. Restart it, as shown below; starting it is not enough. |
+| `SERVICE STOPPED` | Press a color key or dial and approve the Windows prompt. AuraDeck starts the service and applies the color. |
+| `RESTART SERVICE` | The service answers but no longer changes the lights. Press a color key or dial and approve the Windows prompt. |
+| `CONFIRM ON PC` | Choose **Yes** in the Windows prompt. If you do not see it, look for a flashing icon on the taskbar. |
 | `ASUS ERROR` | The service refused control. Try again; if it persists, restart the service. |
 | `CONNECTION ERROR` or `NO RESPONSE` | Press the dial or key again. |
 
-AuraDeck never starts or restarts Windows services. To do it, open PowerShell **as administrator**:
+AuraDeck restarts only the GameSDK Service, and only when you press and approve it. Without the .NET Runtime it cannot tell that the service stopped. To do it yourself, open PowerShell **as administrator**:
 
 ```powershell
 Restart-Service "GameSDK Service"

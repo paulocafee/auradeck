@@ -26,6 +26,7 @@ import { logError, logInfo, startFileLog } from "./diagnostic-log.js";
 import { Panel } from "./panel.js";
 import { RgbController } from "./rgb-controller.js";
 import { SettingsBackup } from "./settings-backup.js";
+import { restartGameService } from "./service-restart.js";
 import { type GlobalSettings, SettingsStore } from "./settings-store.js";
 
 // Right after Windows starts, ASUS may still be detecting the components.
@@ -60,6 +61,7 @@ export class AuraDeckPlugin {
 				this.settings.update({ commandMs }).catch((error: unknown) => logError(`Command time not saved: ${String(error)}`));
 			},
 			readService: (): Promise<ServiceStatus | undefined> => this.bridge.readGameService(),
+			restartService: (): Promise<boolean> => restartGameService(probeAsusRest),
 		}),
 	});
 	private services: string | undefined;

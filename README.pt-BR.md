@@ -67,12 +67,13 @@ Para atualizar, baixe e abra o arquivo da versão nova. Favoritos e opções sã
 | Na tela | O que fazer |
 | --- | --- |
 | `CONNECTING…` | Aguarde até 30 segundos. |
-| `SERVICE STOPPED` | Inicie o GameSDK Service, como mostrado abaixo. O AuraDeck reconecta sozinho. |
-| `RESTART SERVICE` | O serviço responde, mas não muda mais as luzes. Reinicie-o, como mostrado abaixo; só iniciar não basta. |
+| `SERVICE STOPPED` | Aperte uma tecla de cor ou dial e aprove o aviso do Windows. O AuraDeck inicia o serviço e aplica a cor. |
+| `RESTART SERVICE` | O serviço responde, mas não muda mais as luzes. Aperte uma tecla de cor ou dial e aprove o aviso do Windows. |
+| `CONFIRM ON PC` | Escolha **Sim** no aviso do Windows. Se ele não aparecer, procure um ícone piscando na barra de tarefas. |
 | `ASUS ERROR` | O serviço recusou o controle. Tente de novo; se continuar, reinicie o serviço. |
 | `CONNECTION ERROR` ou `NO RESPONSE` | Clique de novo no dial ou na tecla. |
 
-O AuraDeck não inicia nem reinicia serviços do Windows. Para fazer isso, abra o PowerShell **como administrador**:
+O AuraDeck só reinicia o GameSDK Service, e apenas quando você aperta e aprova. Sem o .NET Runtime ele não percebe que o serviço parou. Para fazer isso por conta própria, abra o PowerShell **como administrador**:
 
 ```powershell
 Restart-Service "GameSDK Service"

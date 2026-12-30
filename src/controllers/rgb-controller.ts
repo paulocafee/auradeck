@@ -29,6 +29,8 @@ export type RgbSnapshot = {
 	readonly lastOperation: string;
 	/** The dials show a color that the user has not confirmed. */
 	readonly pending: boolean;
+	/** Windows is asking the user to approve the service restart, or running it. */
+	readonly restarting: boolean;
 	readonly resumed: boolean;
 	readonly rgb: RgbColor;
 	readonly sending: boolean;
@@ -52,6 +54,8 @@ export type RgbControllerOptions = {
 	readonly onNormalTime?: (milliseconds: number | undefined) => void;
 	/** Reads the GameSDK Service state; undefined when it cannot be determined. */
 	readonly readService?: () => Promise<ServiceStatus | undefined>;
+	/** Restarts the service with the user's approval. Called only by a press while the service is stuck or stopped. */
+	readonly restartService?: () => Promise<boolean>;
 	readonly servicePollMs?: number;
 };
 
@@ -89,6 +93,8 @@ export class RgbController {
 	private queue: Promise<unknown> = Promise.resolve();
 	private readonly readService: () => Promise<ServiceStatus | undefined>;
 	private repeats = 0;
+	private readonly restartService: (() => Promise<boolean>) | undefined;
+	private restarting: Promise<boolean> | undefined;
 	private resumed = false;
 	private sending = false;
 	private sent: string | undefined;
@@ -104,13 +110,14 @@ export class RgbController {
 
 	public constructor(
 		private readonly provider: RgbProvider,
-		{ log = (): void => {}, minIntervalMs = 100, onAccepted = (): void => {}, onNormalTime = (): void => {}, readService = async (): Promise<undefined> => undefined, servicePollMs = 500 }: RgbControllerOptions = {},
+		{ log = (): void => {}, minIntervalMs = 100, onAccepted = (): void => {}, onNormalTime = (): void => {}, readService = async (): Promise<undefined> => undefined, restartService, servicePollMs = 500 }: RgbControllerOptions = {},
 	) {
 		this.log = log;
 		this.minIntervalMs = minIntervalMs;
 		this.onAccepted = onAccepted;
 		this.onNormalTime = onNormalTime;
 		this.readService = readService;
+		this.restartService = restartService;
 		this.servicePollMs = servicePollMs;
 	}
 
@@ -126,6 +133,7 @@ export class RgbController {
 			lastError: this.lastError,
 			lastOperation: this.lastOperation,
 			pending: hex !== targetHex,
+			restarting: this.restarting !== undefined,
 			resumed: this.resumed,
 			rgb,
 			sending: this.sending,
@@ -160,7 +168,7 @@ export class RgbController {
 	}
 
 	/**
-	 * Confirms the shown color, connecting first when needed.
+	 * Confirms the shown color, connecting first when needed. With the service known to be stuck or stopped, asks to restart it.
 	 * @returns Whether the provider accepted it.
 	 */
 	public apply(): Promise<boolean> {
@@ -304,14 +312,22 @@ export class RgbController {
 		this.shown = { ...color };
 		this.target = this.shown;
 		this.touched = true;
+		if (this.restarting) {
+			this.notify();
+			return this.restarting;
+		}
 		if (this.state === "connected") {
+			// The user must have seen the warning before a press can restart anything.
+			const warned = this.stuck;
 			if (await this.request(true)) {
 				return true;
 			}
 			// Still connected means a newer color replaced this one. Otherwise the session was already lost: open another, once.
 			if (this.isConnected()) {
-				return false;
+				return warned && this.stuck ? this.restart() : false;
 			}
+		} else if (this.state === "serviceUnavailable" && (await this.readService())?.state === "stopped") {
+			return this.restart();
 		}
 		return this.connect();
 	}
@@ -480,6 +496,32 @@ export class RgbController {
 		this.writing ??= this.drain();
 		this.notify();
 		return this.writing;
+	}
+
+	/**
+	 * Restarts the service and opens a new session with the confirmed color.
+	 * @returns Whether the color was accepted afterwards.
+	 */
+	private restart(): Promise<boolean> {
+		const { restartService } = this;
+		if (!restartService) {
+			return this.isConnected() ? Promise.resolve(false) : this.connect();
+		}
+		this.restarting ??= (async (): Promise<boolean> => {
+			this.record("asking Windows to restart the GameSDK Service");
+			const restarted = await restartService().catch(() => false);
+			this.restarting = undefined;
+			this.record(restarted ? "GameSDK Service restarted" : "GameSDK Service not restarted: refused or failed");
+			if (!restarted) {
+				return false;
+			}
+			if (this.isConnected() && this.stuck) {
+				this.setState("disconnected");
+			}
+			return this.connect();
+		})();
+		this.notify();
+		return this.restarting;
 	}
 
 	private sessionLost(service: ServiceStatus): boolean {

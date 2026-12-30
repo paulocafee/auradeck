@@ -9,6 +9,9 @@ const FAILED = "#FF6B6B";
 const APPLIED = "#5CF29A";
 const NEUTRAL = "#D5D5DE";
 
+// The Windows approval can open behind other windows, so the deck points to it.
+const CONFIRM = "CONFIRM ON PC";
+
 const PROBLEMS: Partial<Record<ConnectionState, string>> = {
 	acquisitionError: "ASUS ERROR",
 	communicationError: "CONNECTION ERROR",
@@ -93,7 +96,8 @@ export function contrast(hex: string): string {
  * @returns Text and color, or undefined when nothing is wrong.
  */
 export function describeProblem(snapshot: RgbSnapshot): Status | undefined {
-	const { simulated, state, stuck } = snapshot;
+	const { restarting, simulated, state, stuck } = snapshot;
+	if (restarting) return { color: PENDING, text: CONFIRM };
 	if (stuck) return { color: FAILED, text: "RESTART SERVICE" };
 	const problem = simulated ? undefined : PROBLEMS[state];
 	return problem === undefined ? undefined : { color: state === "connecting" ? PENDING : FAILED, text: problem };
@@ -190,7 +194,7 @@ function channelIcon(channel: keyof HsvColor, { hex, hsv }: RgbSnapshot): string
 
 function heading(label: string, status: Status): Feedback["label"] {
 	// A preview needs no text: the color on the devices stays beside it.
-	return status.color === FAILED || status.text === PROBLEMS.connecting ? { color: status.color, value: status.text } : { color: "#FFFFFF", value: label };
+	return status.color === FAILED || status.text === PROBLEMS.connecting || status.text === CONFIRM ? { color: status.color, value: status.text } : { color: "#FFFFFF", value: label };
 }
 
 /**

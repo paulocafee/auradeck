@@ -333,6 +333,61 @@ describe("ASUS session", () => {
 			expect(rgb.snapshot).toMatchObject({ accepted: true, stuck: false });
 		});
 
+		it("restarts the service only by a press after the warning, then applies the pressed color", async () => {
+			wait = 0;
+			let post = "13";
+			let approve: (approved: boolean) => void = () => {};
+			const restartService = vi.fn(() => new Promise<boolean>((resolve) => (approve = resolve)));
+			const { rgb } = await setup((method, response) => timed(post)(method, response), { restartService });
+			rgb.restoreNormalTime(1000);
+			await rgb.connect();
+			await rgb.adjust("hue", 5);
+			await rgb.keepAlive(0);
+			expect(rgb.snapshot.stuck).toBe(true);
+			expect(restartService).not.toHaveBeenCalled();
+
+			const refused = rgb.applyRgb(RED);
+			await vi.waitFor(() => expect(rgb.snapshot.restarting).toBe(true));
+			approve(false);
+			expect(await refused).toBe(false);
+			expect(rgb.snapshot).toMatchObject({ restarting: false, stuck: true });
+
+			const presses = [rgb.applyRgb(RED)];
+			await vi.waitFor(() => expect(rgb.snapshot.restarting).toBe(true));
+			presses.push(rgb.applyRgb({ red: 0, green: 0, blue: 255 }));
+			post = "0";
+			wait = 220;
+			approve(true);
+			expect(await Promise.all(presses)).toEqual([true, true]);
+			expect(restartService).toHaveBeenCalledTimes(2);
+			expect(colors().at(-1)).toBe("16711680");
+			expect(rgb.snapshot).toMatchObject({ accepted: true, stuck: false });
+		});
+
+		it("does not restart on the press that discovers the problem", async () => {
+			wait = 200;
+			const restartService = vi.fn(async () => true);
+			const { rgb } = await setup(timed(), { restartService });
+			rgb.restoreNormalTime(200);
+			await rgb.connect();
+			wait = 0;
+			expect(await rgb.applyRgb(RED)).toBe(false);
+			expect(restartService).not.toHaveBeenCalled();
+		});
+
+		it("offers to start a stopped service on the press after the warning", async () => {
+			let service: ServiceStatus = { name: "GameSDK Service", state: "stopped" };
+			const restartService = vi.fn(async () => {
+				service = { name: "GameSDK Service", pid: 3, state: "running" };
+				return true;
+			});
+			const { rgb } = await setup(undefined, { readService: async () => service, restartService });
+			expect(await rgb.applyRgb(RED)).toBe(false);
+			expect(restartService).not.toHaveBeenCalled();
+			expect(await rgb.applyRgb(RED)).toBe(true);
+			expect(restartService).toHaveBeenCalledOnce();
+		});
+
 		it("raises no alarm on a new session, one odd answer or an unknown normal time", async () => {
 			wait = 0;
 			const onNormalTime = vi.fn();
