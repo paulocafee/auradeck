@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- Touching the touch strip does the same as pressing the dial.
+- Dials no longer show `PRESS` while turning; the small dot already shows the color on your devices.
+
 ## 1.1.0
 
 Prepared for Elgato Marketplace.

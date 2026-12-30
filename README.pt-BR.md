@@ -14,14 +14,14 @@ O plugin é em inglês, porque o Stream Deck não oferece português para plugin
 
 ### Dials
 
-| Dial | Girar | Clicar |
+| Dial | Girar | Clicar ou tocar |
 | --- | --- | --- |
 | **Hue** (matiz) | Percorre as cores | Aplica a cor |
 | **Saturation** (saturação) | Do branco à cor pura | Aplica a cor |
 | **Brightness** (brilho) | Do apagado ao máximo | Aplica a cor |
 | **Favorites** (favoritos) | Percorre as cores salvas | Aplica o favorito |
 
-- **Prévia antes de aplicar:** as luzes só mudam quando você clica. Enquanto a cor espera, a tela mostra `PRESS`.
+- **Prévia antes de aplicar:** as luzes só mudam quando você clica no dial ou toca na parte dele na tela. Até lá, uma bolinha mostra a cor que ainda está nas luzes.
 - **Apply while turning:** opção no painel dos dials para mudar as luzes em tempo real.
 - **Step size:** de 1 a 50 por giro, em cada dial.
 
@@ -130,7 +130,7 @@ Para testar sem hardware ASUS, abra o Stream Deck com a variável de ambiente `A
 
 1. Atualize a versão em `package.json`, `package-lock.json`, `manifest.json` e `AuraDeck.AsusBridge.csproj`, e descreva as mudanças no [CHANGELOG](CHANGELOG.md).
 2. Rode os testes e `npm run package`, e envie o commit para a branch `main`.
-3. No GitHub, abra **Releases → Draft a new release** e crie a tag da versão, como `v1.1.0`.
+3. No GitHub, abra **Releases → Draft a new release** e crie a tag da versão, como `v1.1.1`.
 4. Escreva o título e as novidades, e anexe `dist\AuraDeck-<versão>.streamDeckPlugin`.
 5. Clique em **Publish release**.
 

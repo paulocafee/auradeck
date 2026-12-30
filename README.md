@@ -4,7 +4,7 @@
 
 **Your ASUS Aura Sync lighting, on Stream Deck.** · [Português](README.pt-BR.md)
 
-Turn a dial to choose a color, preview it on the touch strip and press to apply. Your motherboard, ARGB strips and fans, graphics card and memory change together, in a single command.
+Turn a dial to choose a color, preview it on the touch strip and press the dial, or touch the strip, to apply. Your motherboard, ARGB strips and fans, graphics card and memory change together, in a single command.
 
 ![Keys and touch strip drawn by AuraDeck](marketplace/thumbnail.png)
 
@@ -12,14 +12,14 @@ Turn a dial to choose a color, preview it on the touch strip and press to apply.
 
 ### Dials
 
-| Dial | Turn | Press |
+| Dial | Turn | Press or touch |
 | --- | --- | --- |
 | **Hue** | Goes through the colors | Applies the color |
 | **Saturation** | From white to the pure color | Applies the color |
 | **Brightness** | From off to full brightness | Applies the color |
 | **Favorites** | Goes through the saved colors | Applies the favorite |
 
-- **Preview first:** the lights only change when you press. While a color waits, the dial shows `PRESS`.
+- **Preview first:** the lights only change when you press the dial or touch its part of the strip. Until then, a small dot shows the color still on your devices.
 - **Apply while turning:** an option in the dial settings to change the lights in real time.
 - **Step size:** from 1 to 50 per tick, on each dial.
 

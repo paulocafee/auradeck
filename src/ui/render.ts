@@ -188,8 +188,8 @@ function channelIcon(channel: keyof HsvColor, { hex, hsv }: RgbSnapshot): string
 }
 
 function heading(label: string, status: Status): Feedback["label"] {
-	if (status.color === PENDING && status.text !== PROBLEMS.connecting) return { color: PENDING, value: `${label} · PRESS` };
-	return status.color === FAILED || status.color === PENDING ? { color: status.color, value: status.text } : { color: "#FFFFFF", value: label };
+	// A preview needs no text: the color on the devices stays beside it.
+	return status.color === FAILED || status.text === PROBLEMS.connecting ? { color: status.color, value: status.text } : { color: "#FFFFFF", value: label };
 }
 
 /**

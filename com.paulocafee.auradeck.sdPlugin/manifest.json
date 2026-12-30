@@ -58,7 +58,8 @@
         "StackColor": "#7C3AED",
         "TriggerDescription": {
           "Push": "Apply",
-          "Rotate": "Choose color"
+          "Rotate": "Choose color",
+          "Touch": "Apply"
         },
         "layout": "layouts/dial.json"
       },
@@ -70,7 +71,7 @@
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Turn to choose the hue, press to apply.",
+      "Tooltip": "Turn to choose the hue, press or touch to apply.",
       "UUID": "com.paulocafee.auradeck.hue",
       "PropertyInspectorPath": "ui/panel.html"
     },
@@ -83,7 +84,8 @@
         "StackColor": "#7C3AED",
         "TriggerDescription": {
           "Push": "Apply",
-          "Rotate": "Choose color"
+          "Rotate": "Choose color",
+          "Touch": "Apply"
         },
         "layout": "layouts/dial.json"
       },
@@ -95,7 +97,7 @@
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Turn to choose the saturation, press to apply.",
+      "Tooltip": "Turn to choose the saturation, press or touch to apply.",
       "UUID": "com.paulocafee.auradeck.saturation",
       "PropertyInspectorPath": "ui/panel.html"
     },
@@ -108,7 +110,8 @@
         "StackColor": "#7C3AED",
         "TriggerDescription": {
           "Push": "Apply",
-          "Rotate": "Choose color"
+          "Rotate": "Choose color",
+          "Touch": "Apply"
         },
         "layout": "layouts/dial.json"
       },
@@ -120,7 +123,7 @@
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Turn to choose the brightness, press to apply.",
+      "Tooltip": "Turn to choose the brightness, press or touch to apply.",
       "UUID": "com.paulocafee.auradeck.brightness",
       "PropertyInspectorPath": "ui/panel.html"
     },
@@ -133,7 +136,8 @@
         "StackColor": "#7C3AED",
         "TriggerDescription": {
           "Push": "Apply",
-          "Rotate": "Choose favorite"
+          "Rotate": "Choose favorite",
+          "Touch": "Apply"
         },
         "layout": "layouts/dial.json"
       },
@@ -145,7 +149,7 @@
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Turn to choose a favorite, press to apply.",
+      "Tooltip": "Turn to choose a favorite, press or touch to apply.",
       "UUID": "com.paulocafee.auradeck.favorites",
       "PropertyInspectorPath": "ui/panel.html"
     }
@@ -171,7 +175,7 @@
     "MinimumVersion": "7.1"
   },
   "UUID": "com.paulocafee.auradeck",
-  "Version": "1.1.0.0",
+  "Version": "1.1.1.0",
   "URL": "https://github.com/paulocafee/auradeck",
   "SupportURL": "https://github.com/paulocafee/auradeck#readme"
 }

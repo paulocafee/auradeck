@@ -47,6 +47,18 @@ function setup(): { connect: Mock; rgb: RgbController; setColor: Mock } {
 }
 
 describe("dials", () => {
+	it("applies the preview when the touch strip is tapped", async () => {
+		const { connect, rgb, setColor } = setup();
+		const action = new HueDialAction(rgb);
+		const control = await place(action, "dial");
+		action.onDialRotate(event(control, { ticks: 24 }));
+		await action.onTouchTap(event(control));
+		expect(setColor.mock.calls).toEqual([[{ red: 0, green: 255, blue: 0 }]]);
+		connect.mockRejectedValue(new Error("failed"));
+		await new FavoriteDialAction(new RgbController({ simulated: false, connect, setColor }), new FavoriteStore()).onTouchTap(event(control));
+		expect(control.showAlert).toHaveBeenCalledOnce();
+	});
+
 	it("fills every layout item, none of them controlled by Stream Deck", async () => {
 		const control = await place(new HueDialAction(setup().rgb), "dial");
 		const { items } = JSON.parse(readFileSync("com.paulocafee.auradeck.sdPlugin/layouts/dial.json", "utf8")) as { items: { key: string }[] };
@@ -61,8 +73,8 @@ describe("dials", () => {
 		const control = await place(action, "dial");
 		action.onDialRotate(event(control, { ticks: 24 }));
 		expect(rgb.snapshot).toMatchObject({ hex: "#00FF00", pending: true, targetHex: "#FF0000" });
-		await vi.waitFor(() => expect(drawing(control)).toContain("Hue · PRESS"));
-		expect(drawing(control)).toContain("120°");
+		await vi.waitFor(() => expect(drawing(control)).toContain("120°"));
+		expect(drawing(control)).toContain('"value":"Hue"');
 		// The color still on the devices stays beside the preview.
 		expect(drawing(control)).toMatch(/cx="94"[^>]*fill="#FF0000"/);
 		expect(connect).not.toHaveBeenCalled();

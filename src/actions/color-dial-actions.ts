@@ -4,6 +4,7 @@ import {
 	type DialDownEvent,
 	type DialRotateEvent,
 	SingletonAction,
+	type TouchTapEvent,
 	type WillAppearEvent,
 	type WillDisappearEvent,
 } from "@elgato/streamdeck";
@@ -41,13 +42,8 @@ abstract class SharedDialAction extends SingletonAction<DialSettings> {
 		rgb.subscribe(() => this.repaint());
 	}
 
-	public override async onDialDown(ev: DialDownEvent<DialSettings>): Promise<void> {
-		try {
-			if (!(await this.press())) await ev.action.showAlert();
-		} catch (error) {
-			logError(error);
-			await ev.action.showAlert();
-		}
+	public override onDialDown(ev: DialDownEvent<DialSettings>): Promise<void> {
+		return this.confirm(ev);
 	}
 
 	/**
@@ -56,6 +52,15 @@ abstract class SharedDialAction extends SingletonAction<DialSettings> {
 	 */
 	public override onDialRotate(ev: DialRotateEvent<DialSettings>): void {
 		this.rotate(ev.payload.ticks, ev.payload.settings);
+	}
+
+	/**
+	 * Touching the strip does the same as pressing the dial.
+	 * @param ev Touch event.
+	 * @returns Settles when the color was handled.
+	 */
+	public override onTouchTap(ev: TouchTapEvent<DialSettings>): Promise<void> {
+		return this.confirm(ev);
 	}
 
 	public override onWillAppear(ev: WillAppearEvent<DialSettings>): void {
@@ -78,6 +83,15 @@ abstract class SharedDialAction extends SingletonAction<DialSettings> {
 	protected repaint(): void {
 		for (const visible of this.actions) {
 			if (visible.isDial()) this.paint(visible);
+		}
+	}
+
+	private async confirm(ev: DialDownEvent<DialSettings> | TouchTapEvent<DialSettings>): Promise<void> {
+		try {
+			if (!(await this.press())) await ev.action.showAlert();
+		} catch (error) {
+			logError(error);
+			await ev.action.showAlert();
 		}
 	}
 
