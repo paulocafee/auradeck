@@ -2,6 +2,3 @@ logs/
 *.log
 *.map
 *.pdb
-bin/profile-monitor/
-imgs/actions/test/
-imgs/actions/encoder/

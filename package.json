@@ -6,16 +6,10 @@
   "author": "AuraDeck",
   "type": "module",
   "main": "com.auradeck.plugin.sdPlugin/bin/plugin.js",
-  "directories": {
-    "doc": "docs"
-  },
   "scripts": {
     "build": "rollup -c",
     "build:bridge": "dotnet publish src/asus-bridge -c Release -r win-x64 --self-contained false -p:DebugType=none -o com.auradeck.plugin.sdPlugin/bin/aura-bridge",
     "test:bridge": "dotnet test tests/AsusBridge.Tests",
-    "test:lab": "dotnet test tests/XmlProfileLab.Tests",
-    "lab:xml": "dotnet run --project src/xml-profile-lab -c Release --",
-    "lab:monitor": "dotnet run --project src/profile-monitor -c Release --",
     "watch": "rollup -c -w --watch.onEnd=\"streamdeck restart com.auradeck.plugin\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 .",
