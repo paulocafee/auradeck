@@ -16,6 +16,7 @@ import { SimulatedRgbProvider } from "../rgb/simulated-rgb-provider.js";
 import type { ServiceStatus } from "./asus-bridge-client.js";
 import { AutoConnect } from "./auto-connect.js";
 import { BridgeMonitor } from "./bridge-monitor.js";
+import { ColorFile } from "./color-file.js";
 import { RgbController } from "./rgb-controller.js";
 import { type GlobalSettings, SettingsStore } from "./settings-store.js";
 
@@ -31,10 +32,14 @@ const SIMULATED = process.env.AURADECK_PROVIDER === "simulation";
 export class AuraDeckPlugin {
 	private readonly asus = new AsusRestProvider(undefined, undefined, (message) => this.log(`ASUS REST: ${message}`));
 	private readonly bridge = new BridgeMonitor((message) => this.log(message));
+	private readonly colorFile = new ColorFile(undefined, (error) => streamDeck.logger.warn(`Arquivo de cor não gravado: ${String(error)}`));
 	private readonly favorites = new FavoriteStore((favorites) => this.settings.update({ favorites }));
 	private readonly rgb = new RgbController(SIMULATED ? new SimulatedRgbProvider() : this.asus, {
 		log: (message): void => this.log(message),
-		...(SIMULATED ? {} : { readService: (): Promise<ServiceStatus | undefined> => this.bridge.readGameService() }),
+		...(SIMULATED ? {} : {
+			onAccepted: (color): void => void this.colorFile.publish(color),
+			readService: (): Promise<ServiceStatus | undefined> => this.bridge.readGameService(),
+		}),
 	});
 	private readonly session = new AutoConnect(
 		this.rgb,

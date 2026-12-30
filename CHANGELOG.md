@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- Grava a última cor aceita pela ASUS em `%LOCALAPPDATA%\AuraDeck\current-color.json`, para outros programas acompanharem o Stream Deck.
+
 ## 0.4.0
 
 - Conexão automática: os dois toques autorizam uma vez; depois o plugin conecta ao abrir o Stream Deck e reconecta quando o serviço volta. Pode ser desligada no painel.

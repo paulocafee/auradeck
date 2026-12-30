@@ -36,6 +36,8 @@ export type RgbSnapshot = {
 export type RgbControllerOptions = {
 	readonly log?: (message: string) => void;
 	readonly minIntervalMs?: number;
+	/** Called each time the provider accepts the shared color. */
+	readonly onAccepted?: (color: RgbColor) => void;
 	/** Reads the GameSDK Service state; undefined when it cannot be determined. */
 	readonly readService?: () => Promise<ServiceStatus | undefined>;
 	readonly servicePollMs?: number;
@@ -57,6 +59,7 @@ export class RgbController {
 	private readonly listeners: (() => void)[] = [];
 	private readonly log: (message: string) => void;
 	private readonly minIntervalMs: number;
+	private readonly onAccepted: (color: RgbColor) => void;
 	private queue: Promise<unknown> = Promise.resolve();
 	private readonly readService: () => Promise<ServiceStatus | undefined>;
 	private resumed = false;
@@ -70,10 +73,11 @@ export class RgbController {
 
 	public constructor(
 		private readonly provider: RgbProvider,
-		{ log = (): void => {}, minIntervalMs = 100, readService = async (): Promise<undefined> => undefined, servicePollMs = 500 }: RgbControllerOptions = {},
+		{ log = (): void => {}, minIntervalMs = 100, onAccepted = (): void => {}, readService = async (): Promise<undefined> => undefined, servicePollMs = 500 }: RgbControllerOptions = {},
 	) {
 		this.log = log;
 		this.minIntervalMs = minIntervalMs;
+		this.onAccepted = onAccepted;
 		this.readService = readService;
 		this.servicePollMs = servicePollMs;
 	}
@@ -241,6 +245,7 @@ export class RgbController {
 					this.notify();
 					await this.provider.setColor(color);
 					this.sent = hex;
+					this.onAccepted(color);
 					this.sending = false;
 					this.record(`${hex} ${this.provider.simulated ? "simulado" : "aceito pela ASUS"}`);
 				});
