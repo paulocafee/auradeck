@@ -56,6 +56,9 @@ export class AuraDeckPlugin {
 				void this.colorFile.publish(color);
 				this.session.authorize().catch((error: unknown) => logError(`Authorization not saved: ${String(error)}`));
 			},
+			onNormalTime: (commandMs): void => {
+				this.settings.update({ commandMs }).catch((error: unknown) => logError(`Command time not saved: ${String(error)}`));
+			},
 			readService: (): Promise<ServiceStatus | undefined> => this.bridge.readGameService(),
 		}),
 	});
@@ -119,7 +122,7 @@ export class AuraDeckPlugin {
 		await streamDeck.connect();
 		const stored = this.settings.load();
 		await this.favorites.restore(stored.then(({ favorites, favoritesVersion }) => (favoritesVersion === FAVORITES_VERSION ? favorites : undefined)));
-		const { autoConnect, color, favorites, favoritesVersion, live } = await stored;
+		const { autoConnect, color, commandMs, favorites, favoritesVersion, live } = await stored;
 		if (favoritesVersion !== FAVORITES_VERSION) {
 			// Lists from test versions start over; the old one stays in the log. A new installation has none.
 			if (favorites) logInfo(`Favorites reset. Previous list: ${JSON.stringify(favorites)}`);
@@ -128,6 +131,7 @@ export class AuraDeckPlugin {
 		this.rgb.live = live === true;
 		this.session.restore(autoConnect);
 		this.rgb.restore(color);
+		this.rgb.restoreNormalTime(commandMs);
 		this.saveColorOnChange();
 		if (SIMULATED) return;
 		const run = (): void => void this.check().catch((error: unknown) => logError(`Check failed: ${String(error)}`));

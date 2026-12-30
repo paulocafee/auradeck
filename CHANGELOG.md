@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+
+- After sleep or a shutdown with Windows Fast Startup, the ASUS service can accept every color without changing the lights. AuraDeck now notices it and shows `RESTART SERVICE` instead of claiming that the color was applied. The README explains how to avoid it.
+
 ## 1.1.1
 
 - Touching the touch strip does the same as pressing the dial.

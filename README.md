@@ -62,6 +62,7 @@ There is no connect button: applying the first color is enough. From then on, Au
 | --- | --- |
 | `CONNECTING…` | Wait up to 30 seconds. |
 | `SERVICE STOPPED` | Start the GameSDK Service, as shown below. AuraDeck reconnects by itself. |
+| `RESTART SERVICE` | The service answers but no longer changes the lights. Restart it, as shown below; starting it is not enough. |
 | `ASUS ERROR` | The service refused control. Try again; if it persists, restart the service. |
 | `CONNECTION ERROR` or `NO RESPONSE` | Press the dial or key again. |
 
@@ -76,6 +77,16 @@ Restart-Service "GameSDK Service"
 1. Open the Start menu, type `services.msc` and press Enter.
 2. Double-click **GameSDK Service** and open the **Recovery** tab.
 3. Choose **Restart the Service** for the three failure options and confirm.
+
+**Do the lights stop responding after you turn the PC off and on?** With Windows **Fast Startup**, shutting down hibernates the services instead of closing them, and the ASUS service can come back stuck. Restart the service to fix it. To avoid it, turn Fast Startup off:
+
+1. Open Control Panel → Power Options → **Choose what the power buttons do**.
+2. Click **Change settings that are currently unavailable**.
+3. Clear **Turn on fast startup** and save.
+
+Windows may take a little longer to start. The same can happen after sleep, which this option does not change.
+
+AuraDeck learns how long your computer normally takes to apply a color, and shows `RESTART SERVICE` when the answers become far too fast. On computers that are always very fast it cannot tell the difference and shows nothing.
 
 **Did one part of the PC keep its color?** Check that it appears under Aura Sync in Armoury Crate. AuraDeck only reaches what the ASUS service controls.
 

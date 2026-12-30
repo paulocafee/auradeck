@@ -36,6 +36,8 @@ export type RgbSnapshot = {
 	readonly sentHex: string | undefined;
 	readonly simulated: boolean;
 	readonly state: ConnectionState;
+	/** The service accepts colors but answers too fast to be reaching the devices. */
+	readonly stuck: boolean;
 	/** Last confirmed color: the one sent to the devices. */
 	readonly target: HsvColor;
 	readonly targetHex: string;
@@ -46,10 +48,20 @@ export type RgbControllerOptions = {
 	readonly minIntervalMs?: number;
 	/** Called each time the provider accepts the shared color. */
 	readonly onAccepted?: (color: RgbColor) => void;
+	/** Called when the normal command time of this computer is learned, or forgotten. */
+	readonly onNormalTime?: (milliseconds: number | undefined) => void;
 	/** Reads the GameSDK Service state; undefined when it cannot be determined. */
 	readonly readService?: () => Promise<ServiceStatus | undefined>;
 	readonly servicePollMs?: number;
 };
+
+// After sleep or Windows Fast Startup the service can keep its old session and answer success without changing any light.
+// Seen on real hardware: 78 ms or more per command when lights change, 4 ms or less when stuck. Computers that are
+// normally faster than LEARN_MS are never judged, as both cases would look alike.
+const LEARN_MS = 40;
+const LEARN_COMMANDS = 5;
+const STUCK_RATIO = 5;
+const STUCK_COMMANDS = 3;
 
 const delay = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -62,6 +74,8 @@ export class RgbController {
 	private connectAttempt: Promise<boolean> | undefined;
 	private dirty = false;
 	private forced = false;
+	/** A session opened by this run, with no command at normal speed yet. */
+	private fresh = false;
 	private lastAttempt: string | undefined;
 	private lastCommandAt = 0;
 	private lastError: string | undefined;
@@ -69,7 +83,9 @@ export class RgbController {
 	private readonly listeners: (() => void)[] = [];
 	private readonly log: (message: string) => void;
 	private readonly minIntervalMs: number;
+	private normalMs: number | undefined;
 	private readonly onAccepted: (color: RgbColor) => void;
+	private readonly onNormalTime: (milliseconds: number | undefined) => void;
 	private queue: Promise<unknown> = Promise.resolve();
 	private readonly readService: () => Promise<ServiceStatus | undefined>;
 	private repeats = 0;
@@ -79,18 +95,21 @@ export class RgbController {
 	private servicePid: number | undefined;
 	private readonly servicePollMs: number;
 	private shown: HsvColor = rgbToHsv({ red: 255, green: 0, blue: 0 });
+	private slowCommands: number[] = [];
 	private state: ConnectionState = "disconnected";
+	private stuck = false;
 	private target: HsvColor = this.shown;
 	private touched = false;
 	private writing: Promise<boolean> | undefined;
 
 	public constructor(
 		private readonly provider: RgbProvider,
-		{ log = (): void => {}, minIntervalMs = 100, onAccepted = (): void => {}, readService = async (): Promise<undefined> => undefined, servicePollMs = 500 }: RgbControllerOptions = {},
+		{ log = (): void => {}, minIntervalMs = 100, onAccepted = (): void => {}, onNormalTime = (): void => {}, readService = async (): Promise<undefined> => undefined, servicePollMs = 500 }: RgbControllerOptions = {},
 	) {
 		this.log = log;
 		this.minIntervalMs = minIntervalMs;
 		this.onAccepted = onAccepted;
+		this.onNormalTime = onNormalTime;
 		this.readService = readService;
 		this.servicePollMs = servicePollMs;
 	}
@@ -110,9 +129,10 @@ export class RgbController {
 			resumed: this.resumed,
 			rgb,
 			sending: this.sending,
-			sentHex: this.isConnected() ? this.sent : undefined,
+			sentHex: this.isConnected() && !this.stuck ? this.sent : undefined,
 			simulated: this.provider.simulated,
 			state: this.state,
+			stuck: this.isConnected() && this.stuck,
 			target: this.target,
 			targetHex,
 		};
@@ -200,7 +220,7 @@ export class RgbController {
 				return;
 			}
 			try {
-				await this.provider.setColor(hexToRgb(this.sent!), true);
+				await this.transmit(hexToRgb(this.sent!), true);
 			} catch (error) {
 				this.log(`RGB: automatic color repeat failed after ${this.repeats} accepted repeats`);
 				throw error;
@@ -228,6 +248,16 @@ export class RgbController {
 	}
 
 	/**
+	 * Restores the normal command time learned in an earlier run.
+	 * @param value Stored setting.
+	 */
+	public restoreNormalTime(value: unknown): void {
+		if (typeof value === "number" && Number.isFinite(value) && value >= LEARN_MS) {
+			this.normalMs ??= value;
+		}
+	}
+
+	/**
 	 * Sends a color without forcing a connection, for rotation while `live` is on.
 	 * @param color New color.
 	 * @returns Whether the provider accepted it.
@@ -248,6 +278,7 @@ export class RgbController {
 		this.lastError = undefined;
 		this.sent = undefined;
 		this.resumed = false;
+		this.stuck = false;
 		this.setState("connecting");
 
 		const service = await this.readService();
@@ -262,6 +293,7 @@ export class RgbController {
 			await this.fail(error, true);
 			return false;
 		}
+		this.fresh = !this.resumed;
 		this.record(this.resumed ? "existing session resumed" : "control acquired");
 		this.setState("connected");
 		return this.request(true);
@@ -300,13 +332,15 @@ export class RgbController {
 					}
 					this.sending = true;
 					this.notify();
-					await this.provider.setColor(color);
+					await this.transmit(color);
 					this.sent = hex;
 					this.repeats = 0;
 					this.lastCommandAt = Date.now();
-					this.onAccepted(color);
+					if (!this.stuck) {
+						this.onAccepted(color);
+					}
 					this.sending = false;
-					this.record(`${hex} ${this.provider.simulated ? "simulated" : "accepted by ASUS"}`);
+					this.record(`${hex} ${this.provider.simulated ? "simulated" : "accepted by ASUS"}${this.stuck ? ", but probably not applied" : ""}`);
 				});
 			}
 		} catch {
@@ -373,11 +407,50 @@ export class RgbController {
 	}
 
 	private isAccepted(): boolean {
-		return this.isConnected() && this.sent === hsvToHex(this.target);
+		return this.isConnected() && !this.stuck && this.sent === hsvToHex(this.target);
 	}
 
 	private isConnected(): boolean {
 		return this.state === "connected";
+	}
+
+	private isTooFast(milliseconds: number): boolean {
+		return this.normalMs !== undefined && milliseconds < this.normalMs / STUCK_RATIO;
+	}
+
+	/**
+	 * Learns the normal command time and judges whether commands still reach the devices.
+	 * @param milliseconds Time the service took.
+	 */
+	private judge(milliseconds: number): void {
+		const tooFast = this.isTooFast(milliseconds);
+		if (tooFast && this.fresh) {
+			// A session just opened cannot be an old one: this computer became faster.
+			this.log("RGB: normal command time changed; learning it again");
+			this.normalMs = undefined;
+			this.onNormalTime(undefined);
+			return;
+		}
+		if (tooFast !== this.stuck) {
+			this.stuck = tooFast;
+			this.lastError = tooFast ? "The GameSDK Service accepts colors but does not seem to change the lights. Restart it." : undefined;
+			this.record(tooFast
+				? `service stuck: ${STUCK_COMMANDS} commands took at most ${milliseconds} ms, ${this.normalMs} ms is normal; it needs a restart`
+				: "service back to its normal command time");
+		}
+		if (tooFast) {
+			return;
+		}
+		this.fresh = false;
+		if (this.normalMs === undefined) {
+			this.slowCommands = milliseconds >= LEARN_MS ? [...this.slowCommands, milliseconds] : [];
+			if (this.slowCommands.length >= LEARN_COMMANDS) {
+				this.normalMs = Math.min(...this.slowCommands);
+				this.slowCommands = [];
+				this.log(`RGB: normal command time is ${this.normalMs} ms`);
+				this.onNormalTime(this.normalMs);
+			}
+		}
 	}
 
 	private notify(): void {
@@ -419,5 +492,23 @@ export class RgbController {
 		}
 		this.state = state;
 		this.notify();
+	}
+
+	/**
+	 * Sends a color. A suspiciously fast answer is confirmed at once with the same color, so one odd measurement raises no alarm.
+	 * @param color Color to send.
+	 * @param quiet Whether to log only failures.
+	 */
+	private async transmit(color: RgbColor, quiet = false): Promise<void> {
+		const time = async (): Promise<number> => {
+			const started = performance.now();
+			await (quiet ? this.provider.setColor(color, true) : this.provider.setColor(color));
+			return Math.round(performance.now() - started);
+		};
+		let slowest = await time();
+		for (let sent = 1; sent < STUCK_COMMANDS && !this.stuck && this.isTooFast(slowest); sent++) {
+			slowest = Math.max(slowest, await time());
+		}
+		this.judge(slowest);
 	}
 }

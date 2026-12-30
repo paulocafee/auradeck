@@ -68,6 +68,7 @@ Para atualizar, baixe e abra o arquivo da versão nova. Favoritos e opções sã
 | --- | --- |
 | `CONNECTING…` | Aguarde até 30 segundos. |
 | `SERVICE STOPPED` | Inicie o GameSDK Service, como mostrado abaixo. O AuraDeck reconecta sozinho. |
+| `RESTART SERVICE` | O serviço responde, mas não muda mais as luzes. Reinicie-o, como mostrado abaixo; só iniciar não basta. |
 | `ASUS ERROR` | O serviço recusou o controle. Tente de novo; se continuar, reinicie o serviço. |
 | `CONNECTION ERROR` ou `NO RESPONSE` | Clique de novo no dial ou na tecla. |
 
@@ -84,6 +85,16 @@ Restart-Service "GameSDK Service"
 3. Nas três opções de falha, escolha **Reiniciar o serviço** e confirme.
 
 Quando o serviço volta, o AuraDeck reconecta sozinho e reaplica a cor.
+
+**As luzes param de responder depois de desligar e ligar o PC?** Com a **Inicialização Rápida** do Windows, desligar hiberna os serviços em vez de fechá-los, e o serviço da ASUS pode voltar travado. Reinicie o serviço para resolver. Para evitar, desative a Inicialização Rápida:
+
+1. Abra Painel de Controle → Opções de Energia → **Escolher a função dos botões de energia**.
+2. Clique em **Alterar configurações não disponíveis no momento**.
+3. Desmarque **Ligar inicialização rápida** e salve.
+
+O Windows pode demorar um pouco mais para ligar. O mesmo pode acontecer depois da suspensão, que essa opção não muda.
+
+O AuraDeck aprende quanto tempo o seu computador normalmente leva para aplicar uma cor e mostra `RESTART SERVICE` quando as respostas ficam rápidas demais. Em computadores sempre muito rápidos ele não consegue notar a diferença e não mostra nada.
 
 **Uma parte do PC não mudou de cor?** Confira se ela aparece no Aura Sync do Armoury Crate. O AuraDeck só alcança o que o serviço da ASUS controla.
 

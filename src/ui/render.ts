@@ -93,7 +93,8 @@ export function contrast(hex: string): string {
  * @returns Text and color, or undefined when nothing is wrong.
  */
 export function describeProblem(snapshot: RgbSnapshot): Status | undefined {
-	const { simulated, state } = snapshot;
+	const { simulated, state, stuck } = snapshot;
+	if (stuck) return { color: FAILED, text: "RESTART SERVICE" };
 	const problem = simulated ? undefined : PROBLEMS[state];
 	return problem === undefined ? undefined : { color: state === "connecting" ? PENDING : FAILED, text: problem };
 }

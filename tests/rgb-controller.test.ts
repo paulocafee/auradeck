@@ -284,5 +284,81 @@ describe("ASUS session", () => {
 		expect(rgb.snapshot.state).toBe("communicationError");
 	});
 
+	describe("stuck service", () => {
+		let wait = 0;
+		const timed = (post = "13"): Reply => (method, response): undefined => {
+			setTimeout(() => response.end(JSON.stringify({ result: method === "POST" ? post : "0" })), method === "PUT" ? wait : 0);
+		};
 
+		it("learns the normal time, then stops claiming a color the service only pretends to apply", async () => {
+			const onAccepted = vi.fn();
+			const onNormalTime = vi.fn();
+			wait = 200;
+			const { rgb } = await setup(timed(), { onAccepted, onNormalTime });
+			await rgb.connect();
+			for (let press = 0; press < 4; press++) await rgb.applyRgb(RED);
+			expect(onNormalTime).toHaveBeenCalledOnce();
+			expect(onNormalTime.mock.calls[0]![0]).toBeGreaterThanOrEqual(190);
+			expect(rgb.snapshot).toMatchObject({ accepted: true, stuck: false });
+
+			onAccepted.mockClear();
+			wait = 0;
+			calls.length = 0;
+			expect(await rgb.applyRgb(RED)).toBe(false);
+			expect(methods()).toEqual(["PUT", "PUT", "PUT"]);
+			expect(rgb.snapshot).toMatchObject({ accepted: false, sentHex: undefined, state: "connected", stuck: true });
+			expect(onAccepted).not.toHaveBeenCalled();
+
+			wait = 200;
+			expect(await rgb.applyRgb(RED)).toBe(true);
+			expect(rgb.snapshot).toMatchObject({ accepted: true, stuck: false });
+		});
+
+		it("notices it right after resuming an old session, and recovers with a new one", async () => {
+			wait = 0;
+			let service: ServiceStatus = { name: "GameSDK Service", pid: 1, state: "running" };
+			let post = "13";
+			const { rgb } = await setup((method, response) => timed(post)(method, response), { readService: async () => service });
+			rgb.restoreNormalTime(1000);
+			expect(await rgb.connect()).toBe(false);
+			expect(rgb.snapshot).toMatchObject({ resumed: true, stuck: true });
+
+			service = { ...service, pid: 2 };
+			await rgb.checkService();
+			expect(rgb.snapshot).toMatchObject({ state: "serviceUnavailable", stuck: false });
+			await rgb.checkService();
+			post = "0";
+			wait = 220;
+			expect(await rgb.connect()).toBe(true);
+			expect(rgb.snapshot).toMatchObject({ accepted: true, stuck: false });
+		});
+
+		it("raises no alarm on a new session, one odd answer or an unknown normal time", async () => {
+			wait = 0;
+			const onNormalTime = vi.fn();
+			const { rgb } = await setup(timed("0"), { onNormalTime });
+			await rgb.connect();
+			for (let press = 0; press < 6; press++) await rgb.applyRgb(RED);
+			expect(rgb.snapshot.stuck).toBe(false);
+			expect(onNormalTime).not.toHaveBeenCalled();
+
+			rgb.restoreNormalTime(5);
+			rgb.restoreNormalTime("bad");
+			rgb.restoreNormalTime(1000);
+			let puts = 0;
+			server!.prependListener("request", () => (wait = ++puts === 1 ? 0 : 220));
+			expect(await rgb.applyRgb(RED)).toBe(true);
+			expect(puts).toBe(2);
+		});
+
+		it("forgets the normal time when a new session is fast from the start", async () => {
+			wait = 0;
+			const onNormalTime = vi.fn();
+			const { rgb } = await setup(timed("0"), { onNormalTime });
+			rgb.restoreNormalTime(1000);
+			expect(await rgb.connect()).toBe(true);
+			expect(onNormalTime).toHaveBeenCalledExactlyOnceWith(undefined);
+			expect(rgb.snapshot.stuck).toBe(false);
+		});
+	});
 });
