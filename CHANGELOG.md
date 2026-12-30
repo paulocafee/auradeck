@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+
+- Novo ícone: painéis hexagonais ligados por um fio de luz neon, em forma de S.
+
 ## 0.7.1
 
 - Ícone próprio do AuraDeck no Stream Deck, no lugar da imagem de modelo.

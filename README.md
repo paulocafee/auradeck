@@ -118,9 +118,10 @@ Para testar sem hardware ASUS, abra o Stream Deck com a variável de ambiente `A
 ### Publicar uma versão
 
 1. Atualize a versão em `package.json`, `package-lock.json`, `manifest.json` e `AuraDeck.AsusBridge.csproj`, e descreva as mudanças no [CHANGELOG](CHANGELOG.md).
-2. Envie o commit e depois a tag, por exemplo `git tag v0.7.1` e `git push origin v0.7.1`.
-
-O GitHub testa o projeto, gera o instalador e publica a release. Se as versões não baterem com a tag ou algum teste falhar, nada é publicado.
+2. Rode os testes e `npm run package`, e envie o commit para a branch `main`.
+3. No GitHub, abra **Releases → Draft a new release** e crie a tag da versão, como `v0.7.2`.
+4. Escreva o título e as novidades, e anexe `dist\AuraDeck-<versão>.streamDeckPlugin`.
+5. Clique em **Publish release**.
 
 ---
 
