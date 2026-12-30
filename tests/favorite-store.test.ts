@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { renameStarters } from "../src/favorites/favorite-colors.js";
 import { FavoriteStore } from "../src/favorites/favorite-store.js";
 
 describe("FavoriteStore", () => {
@@ -21,6 +22,17 @@ describe("FavoriteStore", () => {
 			{ hex: "#FF0000", name: "Red" }, { hex: "#00FF00", name: "Green" }, { hex: "#0000FF", name: "Blue" },
 			{ hex: "#00FFFF", name: "Cyan" }, { hex: "#FF0080", name: "Pink" },
 		]);
+	});
+
+	it("translates only starter colors that still have their original name", () => {
+		expect(renameStarters([
+			{ hex: "#FF0000", name: "Vermelho" }, { hex: "#0000FF", name: "Quarto" },
+			{ hex: "#123456", name: "Azul" }, { hex: "#0080FF", name: "#0080FF" }, "#00FF00",
+		])).toEqual([
+			{ hex: "#FF0000", name: "Red" }, { hex: "#0000FF", name: "Quarto" },
+			{ hex: "#123456", name: "Azul" }, { hex: "#0080FF", name: "#0080FF" }, "#00FF00",
+		]);
+		expect(renameStarters(undefined)).toBeUndefined();
 	});
 
 	it("wraps in both directions", () => {

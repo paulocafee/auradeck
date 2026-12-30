@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Starter favorites saved by version 1.0.0 now have their English names. Names you chose are kept.
+
 ## 1.2.0
 
 - With `RESTART SERVICE` or `SERVICE STOPPED` on screen, press any color key or dial to restart the ASUS service. Windows asks for administrator approval, then the color is applied. Nothing restarts without your press.

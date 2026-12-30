@@ -1,6 +1,6 @@
 {
   "name": "auradeck",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Stream Deck plugin that controls ASUS Aura Sync lighting.",
   "license": "UNLICENSED",
   "author": "paulocafee",

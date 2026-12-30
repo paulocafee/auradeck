@@ -15,6 +15,7 @@ import {
 	FixedColorKeyAction,
 	SaveFavoriteKeyAction,
 } from "../actions/color-key-actions.js";
+import { renameStarters } from "../favorites/favorite-colors.js";
 import { FavoriteStore } from "../favorites/favorite-store.js";
 import { AsusRestProvider, probeAsusRest } from "../rgb/asus-rest-provider.js";
 import { SimulatedRgbProvider } from "../rgb/simulated-rgb-provider.js";
@@ -36,7 +37,9 @@ const KEEP_ALIVE_MS = 30_000;
 const ARMOURY_FILE = join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "LightingService", "script", "LastScript.xml");
 const SERVICE_CHECK_MS = 10_000;
 const SAVE_COLOR_MS = 1000;
-const FAVORITES_VERSION = 2;
+const FAVORITES_VERSION = 3;
+// Same format, with the starter colors possibly named in Portuguese.
+const UNTRANSLATED_VERSION = 2;
 const SIMULATED = process.env.AURADECK_PROVIDER === "simulation";
 
 /**
@@ -122,7 +125,13 @@ export class AuraDeckPlugin {
 
 	private async initialize(): Promise<void> {
 		await streamDeck.connect();
-		const stored = this.settings.load();
+		const stored = this.settings.load().then(async (settings) => {
+			if (settings.favoritesVersion !== UNTRANSLATED_VERSION) return settings;
+			// Once only, so a name typed later in any language is kept.
+			const translated = { favorites: renameStarters(settings.favorites), favoritesVersion: FAVORITES_VERSION };
+			await this.settings.update(translated).catch((error: unknown) => logError(`Favorites not renamed: ${String(error)}`));
+			return { ...settings, ...translated };
+		});
 		await this.favorites.restore(stored.then(({ favorites, favoritesVersion }) => (favoritesVersion === FAVORITES_VERSION ? favorites : undefined)));
 		const { autoConnect, color, commandMs, favorites, favoritesVersion, live } = await stored;
 		if (favoritesVersion !== FAVORITES_VERSION) {
