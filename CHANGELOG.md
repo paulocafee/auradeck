@@ -2,7 +2,7 @@
 
 ## 0.7.2
 
-- Novo ícone: painéis hexagonais ligados por um fio de luz neon, em forma de S.
+- Novo ícone: painéis hexagonais com um anel de LED em volta.
 
 ## 0.7.1
 
