@@ -76,7 +76,7 @@
           "Push": "Aplicar",
           "Rotate": "Escolher cor"
         },
-        "layout": "layouts/canvas.json"
+        "layout": "layouts/dial.json"
       },
       "Icon": "imgs/actions/controls/hue",
       "Name": "Matiz (Hue)",
@@ -101,7 +101,7 @@
           "Push": "Aplicar",
           "Rotate": "Escolher cor"
         },
-        "layout": "layouts/canvas.json"
+        "layout": "layouts/dial.json"
       },
       "Icon": "imgs/actions/controls/saturation",
       "Name": "Saturação",
@@ -126,7 +126,7 @@
           "Push": "Aplicar",
           "Rotate": "Escolher cor"
         },
-        "layout": "layouts/canvas.json"
+        "layout": "layouts/dial.json"
       },
       "Icon": "imgs/actions/controls/brightness",
       "Name": "Brilho",
@@ -151,7 +151,7 @@
           "Push": "Aplicar",
           "Rotate": "Escolher favorito"
         },
-        "layout": "layouts/canvas.json"
+        "layout": "layouts/dial.json"
       },
       "Icon": "imgs/actions/controls/favorites",
       "Name": "Favoritos",
@@ -187,5 +187,5 @@
     "MinimumVersion": "7.1"
   },
   "UUID": "com.auradeck.plugin",
-  "Version": "0.6.0.0"
+  "Version": "0.6.1.0"
 }

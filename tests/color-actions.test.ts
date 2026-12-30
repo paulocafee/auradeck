@@ -10,6 +10,7 @@ import { BrightnessDialAction, FavoriteDialAction, HueDialAction, readStep, Satu
 import { ApplyColorKeyAction, ApplyFavoriteKeyAction, FixedColorKeyAction, SaveFavoriteKeyAction } from "../src/actions/color-key-actions.js";
 import { RgbController } from "../src/controllers/rgb-controller.js";
 import { FavoriteStore } from "../src/favorites/favorite-store.js";
+import type { Feedback } from "../src/ui/render.js";
 
 type Mock = ReturnType<typeof vi.fn>;
 type Control = Record<"isDial" | "isKey" | "setFeedback" | "setImage" | "showAlert", Mock> & { id: string };
@@ -28,7 +29,13 @@ async function place(action: Appearing, kind: "dial" | "key", settings = {}): Pr
 	return control;
 }
 
-const drawing = (control: Control): string => String(control.isKey() ? control.setImage.mock.lastCall?.[0] : control.setFeedback.mock.lastCall?.[0].canvas);
+// Text of a key drawing, or every value of a dial with its icon decoded.
+const drawing = (control: Control): string => {
+	if (control.isKey()) return String(control.setImage.mock.lastCall?.[0]);
+	const { icon, ...rest } = control.setFeedback.mock.lastCall![0] as Feedback;
+	expect(icon).toMatch(/^data:image\/svg\+xml;base64,/);
+	return JSON.stringify(rest) + Buffer.from(icon.split(",")[1]!, "base64").toString();
+};
 const event = (control: Control, payload = {}): never => ({ action: control, payload: { settings: {}, ...payload } }) as never;
 
 function setup(): { connect: Mock; rgb: RgbController; setColor: Mock } {
@@ -44,14 +51,16 @@ describe("dials", () => {
 		const control = await place(action, "dial");
 		action.onDialRotate(event(control, { ticks: 24 }));
 		expect(rgb.snapshot).toMatchObject({ hex: "#00FF00", pending: true, targetHex: "#FF0000" });
-		await vi.waitFor(() => expect(drawing(control)).toContain("CLIQUE P/ APLICAR"));
-		expect(drawing(control)).toContain("#00FF00");
+		await vi.waitFor(() => expect(drawing(control)).toContain("Matiz · CLIQUE"));
+		expect(drawing(control)).toContain("120°");
+		// The color still on the devices stays beside the preview.
+		expect(drawing(control)).toMatch(/cx="94"[^>]*fill="#FF0000"/);
 		expect(connect).not.toHaveBeenCalled();
 
 		await action.onDialDown(event(control));
 		expect(connect).toHaveBeenCalledOnce();
 		expect(setColor.mock.calls).toEqual([[{ red: 0, green: 255, blue: 0 }]]);
-		await vi.waitFor(() => expect(drawing(control)).toContain(">APLICADO<"));
+		await vi.waitFor(() => expect(drawing(control)).toContain('"value":"Matiz"'));
 		expect(control.showAlert).not.toHaveBeenCalled();
 	});
 
@@ -81,7 +90,7 @@ describe("dials", () => {
 		const control = await place(brightness, "dial", { step: 10 });
 		brightness.onDialRotate(event(control, { ticks: -1, settings: { step: 10 } }));
 		expect(rgb.snapshot.hsv).toEqual({ hue: 50, saturation: 97, value: 90 });
-		await vi.waitFor(() => expect(drawing(control)).toContain("±10"));
+		await vi.waitFor(() => expect(drawing(control)).toContain("90%"));
 		expect([readStep({}, 100), readStep({ step: 0 }, 100), readStep({ step: 500 }, 180), readStep({ step: "x" as never }, 100)]).toEqual([5, 1, 180, 5]);
 	});
 

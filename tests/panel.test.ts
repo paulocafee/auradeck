@@ -15,12 +15,11 @@ import { FavoriteStore } from "../src/favorites/favorite-store.js";
 import { SimulatedRgbProvider } from "../src/rgb/simulated-rgb-provider.js";
 
 class Element {
-	public checked = false;
 	public children: Element[] = [];
 	public className = "";
 	public readonly handlers = new Map<string, () => void>();
 	public hidden = true;
-	public style = {};
+	public style: Record<string, string> = {};
 	public textContent = "";
 	public value = "";
 	public addEventListener(name: string, handler: () => void): void {
@@ -81,25 +80,29 @@ describe("shared panel page", () => {
 		expect(get("hex").value).toBe("#FF0080");
 	});
 
-	it("chooses a step from a shortcut or a typed value within limits", () => {
-		const { get, sent } = open("saturation");
-		get("steps").children[0]!.fire("click");
-		expect(sent.at(-1)!.payload).toEqual({ step: 1 });
-		get("step").value = "999";
+	it("shows the step while sliding and saves it on release", () => {
+		const { get, sent } = open("saturation", { step: 10 });
+		expect(get("stepValue").textContent).toBe("+/- 10 %");
+		const before = sent.length;
+		get("step").value = "25";
+		get("step").fire("input");
+		expect(get("stepValue").textContent).toBe("+/- 25 %");
+		expect(sent).toHaveLength(before);
 		get("step").fire("change");
-		expect(sent.at(-1)!.payload).toEqual({ step: 100 });
+		expect(sent.at(-1)!.payload).toEqual({ step: 25 });
+		expect(open("test-encoder").get("stepValue").textContent).toBe("+/- 5 °");
 	});
 
 	it("chooses a favorite and keeps a deleted one visible", () => {
 		const { get, receive, sent } = open("test-keypad", { favorite: "#0000FF" });
 		receive(REPLY);
-		expect(get("live").checked).toBe(true);
+		expect(get("live").value).toBe("turn");
 		expect(get("favorite").children.map(({ textContent }) => textContent)).toEqual(["O que estiver selecionado no dial", "Vermelho (#FF0000)", "#0000FF (excluído)"]);
 		expect(get("favorite").value).toBe("#0000FF");
 		get("favorite").value = "#FF0000";
 		get("favorite").fire("change");
 		expect(sent.at(-1)!.payload).toEqual({ favorite: "#FF0000" });
-		get("live").checked = false;
+		get("live").value = "press";
 		get("live").fire("change");
 		expect(sent.at(-1)).toMatchObject({ event: "sendToPlugin", payload: { command: "setLive", enabled: false } });
 	});

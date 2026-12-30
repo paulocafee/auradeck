@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "auradeck.dial",
+  "items": [
+    { "key": "title", "type": "text", "rect": [16, 8, 172, 24], "font": { "size": 16, "weight": 600 }, "alignment": "left" },
+    { "key": "icon", "type": "pixmap", "rect": [12, 36, 56, 56] },
+    { "key": "value", "type": "text", "rect": [76, 38, 112, 32], "font": { "size": 24, "weight": 600 }, "alignment": "right" },
+    { "key": "indicator", "type": "gbar", "rect": [76, 72, 112, 20], "value": 0, "subtype": 4, "border_w": 0, "bar_h": 10 }
+  ]
+}

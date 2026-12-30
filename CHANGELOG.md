@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+- Corrige a tela preta dos dials: o Stream Deck recusa SVG puro na touch strip, então as imagens vão em base64. Texto, valor e barra agora são nativos.
+- Um círculo por dial: roda de cores no matiz, anel na saturação, sol no brilho e anel de favoritos.
+- Painéis no estilo do Stream Deck, com controle deslizante de 1 a 50 para o passo.
+
 ## 0.6.0
 
 - Girar um dial mostra a prévia da cor; clicar aplica. "Aplicar ao girar" é uma opção do painel, desligada por padrão.

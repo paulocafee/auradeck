@@ -3,7 +3,6 @@ import {
 	type DialAction,
 	type DialDownEvent,
 	type DialRotateEvent,
-	type DidReceiveSettingsEvent,
 	SingletonAction,
 	type WillAppearEvent,
 	type WillDisappearEvent,
@@ -13,7 +12,7 @@ import { logError } from "../controllers/diagnostic-log.js";
 import type { RgbController } from "../controllers/rgb-controller.js";
 import type { FavoriteStore } from "../favorites/favorite-store.js";
 import { Painter } from "../ui/painter.js";
-import { describeColor, renderDial, renderFavorites } from "../ui/render.js";
+import { describeColor, type Feedback, renderDial, renderFavorites } from "../ui/render.js";
 import { type HsvColor, rgbToHex } from "../utils/color.js";
 
 export type DialSettings = { step?: number };
@@ -32,11 +31,10 @@ export function readStep(settings: DialSettings, maximum: number): number {
 }
 
 /**
- * A Stream Deck + dial that draws its whole segment of the touch strip.
+ * A Stream Deck + dial that describes itself on its segment of the touch strip.
  */
 abstract class SharedDialAction extends SingletonAction<DialSettings> {
 	private readonly painter = new Painter(logError);
-	private readonly settings = new Map<string, DialSettings>();
 
 	public constructor(protected readonly rgb: RgbController) {
 		super();
@@ -60,14 +58,8 @@ abstract class SharedDialAction extends SingletonAction<DialSettings> {
 		this.rotate(ev.payload.ticks, ev.payload.settings);
 	}
 
-	public override onDidReceiveSettings(ev: DidReceiveSettingsEvent<DialSettings>): void {
-		this.settings.set(ev.action.id, ev.payload.settings);
-		this.repaint();
-	}
-
 	public override onWillAppear(ev: WillAppearEvent<DialSettings>): void {
 		if (ev.action.isDial()) {
-			this.settings.set(ev.action.id, ev.payload.settings);
 			this.painter.forget(ev.action.id);
 			this.paint(ev.action);
 		}
@@ -75,10 +67,9 @@ abstract class SharedDialAction extends SingletonAction<DialSettings> {
 
 	public override onWillDisappear(ev: WillDisappearEvent<DialSettings>): void {
 		this.painter.forget(ev.action.id);
-		this.settings.delete(ev.action.id);
 	}
 
-	protected abstract draw(settings: DialSettings): string;
+	protected abstract draw(): Feedback;
 
 	protected abstract press(): Promise<boolean>;
 
@@ -91,7 +82,7 @@ abstract class SharedDialAction extends SingletonAction<DialSettings> {
 	}
 
 	private paint(dial: DialAction<DialSettings>): void {
-		this.painter.paint(dial.id, () => this.draw(this.settings.get(dial.id) ?? {}), (canvas) => dial.setFeedback({ canvas }));
+		this.painter.paint(dial.id, () => JSON.stringify(this.draw()), (feedback) => dial.setFeedback(JSON.parse(feedback) as Feedback));
 	}
 }
 
@@ -100,8 +91,8 @@ abstract class ChannelDialAction extends SharedDialAction {
 	protected abstract readonly label: string;
 	protected readonly maximum: number = 100;
 
-	protected draw(settings: DialSettings): string {
-		return renderDial({ channel: this.channel, label: this.label, snapshot: this.rgb.snapshot, step: readStep(settings, this.maximum) });
+	protected draw(): Feedback {
+		return renderDial({ channel: this.channel, label: this.label, snapshot: this.rgb.snapshot });
 	}
 
 	protected press(): Promise<boolean> {
@@ -117,20 +108,20 @@ abstract class ChannelDialAction extends SharedDialAction {
 @action({ UUID: "com.auradeck.plugin.test-encoder" })
 export class HueDialAction extends ChannelDialAction {
 	protected readonly channel = "hue";
-	protected readonly label = "MATIZ";
+	protected readonly label = "Matiz";
 	protected override readonly maximum = 180;
 }
 
 @action({ UUID: "com.auradeck.plugin.saturation" })
 export class SaturationDialAction extends ChannelDialAction {
 	protected readonly channel = "saturation";
-	protected readonly label = "SATURAÇÃO";
+	protected readonly label = "Saturação";
 }
 
 @action({ UUID: "com.auradeck.plugin.brightness" })
 export class BrightnessDialAction extends ChannelDialAction {
 	protected readonly channel = "value";
-	protected readonly label = "BRILHO";
+	protected readonly label = "Brilho";
 }
 
 /**
@@ -146,7 +137,7 @@ export class FavoriteDialAction extends SharedDialAction {
 		favorites.subscribe(() => this.repaint());
 	}
 
-	protected draw(): string {
+	protected draw(): Feedback {
 		const { all, current, index } = this.favorites;
 		return renderFavorites({
 			hexes: all.map(({ color }) => rgbToHex(color)),

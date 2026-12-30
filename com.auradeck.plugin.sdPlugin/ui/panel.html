@@ -4,57 +4,51 @@
 	<meta charset="utf-8">
 	<title>AuraDeck</title>
 	<style>
-		body { background: #2d2d2d; color: #eee; font: 12px "Segoe UI", sans-serif; margin: 10px 14px; }
-		section, footer { border-top: 1px solid #444; padding: 10px 0; }
-		h3 { font-size: 12px; margin: 0 0 6px; }
-		p, footer { color: #aaa; margin: 6px 0 0; }
+		body { background: #2d2d2d; color: #969696; font: 12px "Segoe UI", Arial, sans-serif; margin: 6px 12px; }
+		.row { align-items: center; display: flex; margin: 0 0 7px; max-width: 344px; min-height: 26px; }
+		.row > .label { flex: 0 0 95px; font-weight: 600; padding-right: 10px; text-align: right; }
+		.row > .field { flex: 1; min-width: 0; }
 		input, select, button { box-sizing: border-box; font: inherit; }
-		input[type="text"], input[type="number"], select { background: #1d1d1d; border: 1px solid #555; border-radius: 4px; color: #fff; padding: 5px; width: 100%; }
-		input[type="color"] { background: none; border: 0; height: 44px; padding: 0; width: 100%; }
-		button { background: #444; border: 1px solid #666; border-radius: 4px; color: #fff; cursor: pointer; padding: 5px 9px; }
-		button.selected { background: #fff; color: #111; }
-		button.swatch { height: 28px; padding: 0; width: 28px; }
-		.row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-		label { display: block; margin: 6px 0 4px; }
-		code { overflow-wrap: anywhere; user-select: text; }
+		input[type="text"], select { background: #3d3d3d; border: 0; border-radius: 0; color: #d8d8d8; font-weight: 600; height: 26px; outline: 0; padding: 0 6px; width: 100%; }
+		select:not([size]) { appearance: none; background: #3d3d3d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23969696' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 8px center; padding-right: 26px; }
+		select[size] { height: 110px; padding: 4px; }
+		input[type="color"] { background: #3d3d3d; border: 0; height: 26px; padding: 3px; width: 100%; }
+		input:focus-visible, select:focus-visible, button:focus-visible { outline: 1px solid #0a84ff; }
+		button { background: #3d3d3d; border: 0; color: #d8d8d8; cursor: pointer; font-weight: 600; height: 26px; padding: 0 12px; }
+		#palette { display: flex; gap: 4px; }
+		#palette button { flex: 1; height: 20px; padding: 0; }
+		#slider { padding-top: 26px; position: relative; }
+		#slider input { accent-color: #0a84ff; appearance: none; background: #969696; border-radius: 3px; display: block; height: 5px; margin: 6px 0; width: 100%; }
+		#slider input::-webkit-slider-thumb { appearance: none; background: #0a84ff; border-radius: 50%; cursor: pointer; height: 15px; width: 15px; }
+		#stepValue { background: #fff; border-radius: 3px; color: #222; font-size: 11px; padding: 2px 6px; position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+		#message:empty { display: none; }
+		code { font-size: 10px; overflow-wrap: anywhere; user-select: text; }
 		[hidden] { display: none !important; }
 	</style>
 </head>
 <body>
 	<section id="colorSection" hidden>
-		<h3>Cor deste botão</h3>
-		<input id="color" type="color" value="#ff0000" aria-label="Cor">
-		<div id="palette" class="row"></div>
-		<label for="hex">Código da cor</label>
-		<input id="hex" type="text" maxlength="7" placeholder="#FF0000">
-		<label for="colorName">Nome no botão (opcional)</label>
-		<input id="colorName" type="text" maxlength="14">
+		<div class="row"><label class="label" for="colorName">Nome:</label><div class="field"><input id="colorName" type="text" maxlength="14" placeholder="Opcional"></div></div>
+		<div class="row"><label class="label" for="color">Cor:</label><div class="field"><input id="color" type="color" value="#ff0000"></div></div>
+		<div class="row"><span class="label">Atalhos:</span><div id="palette" class="field"></div></div>
+		<div class="row"><label class="label" for="hex">Código:</label><div class="field"><input id="hex" type="text" maxlength="7" placeholder="#FF0000"></div></div>
 	</section>
 	<section id="favoriteSection" hidden>
-		<h3>Favorito deste botão</h3>
-		<select id="favorite" aria-label="Favorito"></select>
-	</section>
-	<section id="stepSection" hidden>
-		<h3>Quanto muda a cada giro</h3>
-		<div id="steps" class="row"></div>
-		<label for="step">Outro valor</label>
-		<input id="step" type="number" min="1" step="1">
+		<div class="row"><label class="label" for="favorite">Favorito:</label><div class="field"><select id="favorite"></select></div></div>
 	</section>
 	<section id="saveSection" hidden>
-		<h3>Salvar favorito</h3>
-		<label for="saveName">Nome (opcional)</label>
-		<input id="saveName" type="text" maxlength="32" placeholder="Usar o código da cor">
-		<p>O botão salva a cor que está nos dials. Se ela já existir, recebe este nome.</p>
-		<label for="saved">Favoritos salvos</label>
-		<select id="saved" size="6"></select>
-		<div class="row"><button id="remove" type="button">Excluir selecionado</button></div>
-		<p id="message" role="status"></p>
+		<div class="row"><label class="label" for="saveName">Nome:</label><div class="field"><input id="saveName" type="text" maxlength="32" placeholder="Opcional"></div></div>
+		<div class="row"><label class="label" for="saved">Salvos:</label><div class="field"><select id="saved" size="6"></select></div></div>
+		<div class="row"><span class="label"></span><div class="field"><button id="remove" type="button">Excluir selecionado</button></div></div>
+		<div class="row" id="message" role="status"></div>
 	</section>
 	<section>
-		<label><input id="live" type="checkbox"> Aplicar ao girar</label>
-		<p>Vale para todos os dials. Desligado, girar mostra a prévia e clicar aplica.</p>
+		<div class="row"><label class="label" for="live">Dials aplicam:</label><div class="field"><select id="live"><option value="press">Ao clicar</option><option value="turn">Ao girar</option></select></div></div>
 	</section>
-	<footer>Registro para diagnóstico:<br><code>%LOCALAPPDATA%\AuraDeck\logs\auradeck.log</code></footer>
+	<section id="stepSection" hidden>
+		<div class="row" style="align-items: flex-end"><label class="label" for="step">Passo:</label><div id="slider" class="field"><output id="stepValue" for="step"></output><input id="step" type="range" min="1" max="50" step="1"></div></div>
+	</section>
+	<div class="row"><span class="label">Registro:</span><code class="field">%LOCALAPPDATA%\AuraDeck\logs\auradeck.log</code></div>
 	<script src="panel.js"></script>
 </body>
 </html>

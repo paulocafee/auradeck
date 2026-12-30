@@ -19,11 +19,18 @@ const PROBLEMS: Partial<Record<ConnectionState, string>> = {
 
 export type Status = { readonly color: string; readonly text: string };
 
+/** Values for the items of layouts/dial.json. A type alias, as the SDK needs an index signature. */
+export type Feedback = {
+	icon: string;
+	indicator: { bar_bg_c: string; value: number };
+	title: { color: string; value: string };
+	value: { color: string; value: string };
+};
+
 export type DialView = {
 	readonly channel: keyof HsvColor;
 	readonly label: string;
 	readonly snapshot: RgbSnapshot;
-	readonly step: number;
 };
 
 export type FavoriteView = {
@@ -126,59 +133,98 @@ function channelColors(channel: keyof HsvColor, { hue, saturation, value }: HsvC
 	}
 }
 
-/**
- * Draws a color dial: the shown color, the channel scale and what is on the devices.
- * @param view Values to draw.
- * @returns 200 x 100 SVG.
- */
-export function renderDial(view: DialView): string {
-	const { channel, label, snapshot, step } = view;
-	const { hex, hsv, pending, targetHex } = snapshot;
-	const unit = channel === "hue" ? "°" : "%";
-	const position = 14 + (hsv[channel] / (channel === "hue" ? 360 : 100)) * 172;
-	const marker = channel === "hue" ? hsvToHex({ hue: hsv.hue, saturation: 100, value: 100 }) : hex;
-	const status = describeColor(snapshot, hex);
-	const color = hexToRgb(hex);
-	const number = channel === "hue" ? Math.round(hsv.hue) % 360 : Math.round(hsv[channel]);
+function scale(colors: readonly string[]): string {
+	return colors.map((color, index) => `${Number((index / (colors.length - 1)).toFixed(3))}:${color}`).join(",");
+}
 
-	return svg(200, 100, gradient("back", [mix(BLACK, color, 0.45), mix(BLACK, color, 0.12)]) + gradient("scale", channelColors(channel, hsv)),
-		`<rect width="200" height="100" fill="url(#back)"/>`
-		+ text(label, 12, 18, 12, NEUTRAL)
-		+ text(`${number}${unit}`, 12, 49, 30, "#FFFFFF")
-		+ text(`±${step}`, 188, 18, 12, NEUTRAL, { anchor: "end" })
-		// The color on the devices stays visible beside the preview.
-		+ `<rect x="100" y="25" width="88" height="28" rx="8" fill="${hex}" stroke="#FFFFFF" stroke-width="2"/>`
-		+ (pending ? `<circle cx="116" cy="39" r="8" fill="${targetHex}" stroke="#FFFFFF" stroke-width="2"/>` : "")
-		+ `<rect x="12" y="62" width="176" height="12" rx="6" fill="url(#scale)"/>`
-		+ `<circle cx="${position.toFixed(1)}" cy="68" r="8" fill="${marker}" stroke="#FFFFFF" stroke-width="3"/>`
-		+ text(status.text, 12, 94, 12, status.color)
-		+ text(hex, 188, 94, 12, "#FFFFFF", { anchor: "end" }));
+function point(angle: number, radius: number): string {
+	const radians = ((angle - 90) * Math.PI) / 180;
+	return `${(56 + radius * Math.cos(radians)).toFixed(2)} ${(56 + radius * Math.sin(radians)).toFixed(2)}`;
+}
+
+function arc(from: number, to: number, radius: number, color: string, width: number): string {
+	return `<path d="M${point(from, radius)} A${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${point(to, radius)}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+}
+
+function dot(angle: number, radius: number, size: number, fill: string): string {
+	const [x, y] = point(angle, radius).split(" ");
+	return `<circle cx="${x}" cy="${y}" r="${size}" fill="${fill}" stroke="#FFFFFF" stroke-width="4"/>`;
+}
+
+function center(hex: string, radius: number): string {
+	return `<circle cx="56" cy="56" r="${radius}" fill="${hex}" stroke="#FFFFFF" stroke-width="3"/>`;
 }
 
 /**
- * Draws the favorites dial: the selected color between its neighbors.
- * @param view Values to draw.
- * @returns 200 x 100 SVG.
+ * Encodes a drawing for the touch strip: Stream Deck refuses plain SVG there, unlike on keys.
+ * @param drawing SVG text.
+ * @returns Data URI.
  */
-export function renderFavorites(view: FavoriteView): string {
+function encode(drawing: string): string {
+	return `data:image/svg+xml;base64,${Buffer.from(drawing).toString("base64")}`;
+}
+
+// Hue: a color wheel with a marker. Saturation: a ring that fills with color. Brightness: a sun that lights up.
+function channelIcon(channel: keyof HsvColor, { hex, hsv }: RgbSnapshot): string {
+	switch (channel) {
+		case "hue": {
+			const wheel = Array.from({ length: 24 }, (_, index) => arc(index * 15 - 0.5, index * 15 + 15.5, 44, hsvToHex({ hue: index * 15 + 7.5, saturation: 100, value: 100 }), 14));
+			return wheel.join("") + center(hex, 25) + dot(hsv.hue, 44, 9, hsvToHex({ hue: hsv.hue, saturation: 100, value: 100 }));
+		}
+		case "saturation": {
+			const full = Math.round((hsv.saturation / 100) * 24);
+			const ring = Array.from({ length: 24 }, (_, index) => arc(index * 15 - 0.5, index * 15 + 15.5, 44,
+				index < full ? hsvToHex({ hue: hsv.hue, saturation: ((index + 1) / 24) * 100, value: 100 }) : "#3A3A42", 14));
+			return ring.join("") + center(hex, 25);
+		}
+		case "value": {
+			const lit = Math.round((hsv.value / 100) * 12);
+			const ray = hsvToHex({ hue: hsv.hue, saturation: hsv.saturation, value: 100 });
+			return Array.from({ length: 12 }, (_, index) =>
+				`<path d="M${point(index * 30, 38)} L${point(index * 30, 50)}" stroke="${index < lit ? ray : "#3A3A42"}" stroke-width="8" stroke-linecap="round"/>`).join("") + center(hex, 25);
+		}
+	}
+}
+
+function title(label: string, status: Status): Feedback["title"] {
+	if (status.color === PENDING && status.text !== PROBLEMS.connecting) return { color: PENDING, value: `${label} · CLIQUE` };
+	return status.color === FAILED || status.color === PENDING ? { color: status.color, value: status.text } : { color: "#FFFFFF", value: label };
+}
+
+/**
+ * Describes a color dial: what it changes, the value and the colors it goes through.
+ * @param view Values to show.
+ * @returns Layout values.
+ */
+export function renderDial(view: DialView): Feedback {
+	const { channel, label, snapshot } = view;
+	const { hex, hsv, pending, targetHex } = snapshot;
+	// The color on the devices stays visible beside the preview.
+	const applied = pending ? `<circle cx="94" cy="94" r="15" fill="${targetHex}" stroke="#FFFFFF" stroke-width="4"/>` : "";
+	return {
+		icon: encode(svg(112, 112, "", channelIcon(channel, snapshot) + applied)),
+		indicator: { bar_bg_c: scale(channelColors(channel, hsv)), value: Math.round(channel === "hue" ? hsv.hue / 3.6 : hsv[channel]) },
+		title: title(label, describeColor(snapshot, hex)),
+		value: { color: "#FFFFFF", value: channel === "hue" ? `${Math.round(hsv.hue) % 360}°` : `${Math.round(hsv[channel])}%` },
+	};
+}
+
+/**
+ * Describes the favorites dial: a ring with every favorite around the selected one.
+ * @param view Values to show.
+ * @returns Layout values.
+ */
+export function renderFavorites(view: FavoriteView): Feedback {
 	const { hexes, index, name, status } = view;
 	const selected = hexes[index]!;
-	const color = hexToRgb(selected);
-	const reach = Math.min(2, Math.floor((hexes.length - 1) / 2));
-	let swatches = "";
-	for (let offset = -reach; offset <= reach; offset++) {
-		if (offset === 0) continue;
-		const hex = hexes[(index + offset + hexes.length) % hexes.length]!;
-		swatches += `<circle cx="${100 + offset * 38}" cy="39" r="${Math.abs(offset) === 1 ? 13 : 9}" fill="${hex}" stroke="#FFFFFF" stroke-width="1"/>`;
-	}
-	return svg(200, 100, gradient("back", [mix(BLACK, color, 0.45), mix(BLACK, color, 0.12)]),
-		`<rect width="200" height="100" fill="url(#back)"/>`
-		+ text("FAVORITOS", 12, 14, 11, NEUTRAL)
-		+ text(`${index + 1}/${hexes.length}`, 188, 14, 11, NEUTRAL, { anchor: "end" })
-		+ swatches
-		+ `<circle cx="100" cy="39" r="19" fill="${selected}" stroke="#FFFFFF" stroke-width="3"/>`
-		+ text(shorten(name, 18), 100, 76, 16, "#FFFFFF", { anchor: "middle" })
-		+ text(status.text, 100, 94, 11, status.color, { anchor: "middle" }));
+	const size = 360 / hexes.length;
+	const ring = hexes.length === 1 ? "" : hexes.map((hex, item) => arc(item * size, (item + 1) * size - Math.min(4, size / 4), item === index ? 45 : 43, hex, item === index ? 20 : 10)).join("");
+	return {
+		icon: encode(svg(112, 112, "", ring + center(selected, 25))),
+		indicator: { bar_bg_c: hexes.length === 1 ? selected : scale(hexes), value: hexes.length === 1 ? 50 : Math.round((index / (hexes.length - 1)) * 100) },
+		title: title(shorten(name, 11), status),
+		value: { color: "#FFFFFF", value: `${index + 1}/${hexes.length}` },
+	};
 }
 
 const ICONS: Record<NonNullable<KeyView["icon"]>, (color: string) => string> = {
