@@ -37,8 +37,8 @@ describe.runIf(process.platform === "win32")("ASUS bridge client", () => {
 
 	it.each([
 		["a bridge error", '{"id":"status","ok":false,"error":{"code":"x","message":"falhou"}}', "falhou"],
-		["a mismatched id", '{"id":"other","ok":true,"result":{}}', "inválida"],
-		["malformed JSON", "{", "inválida"],
+		["a mismatched id", '{"id":"other","ok":true,"result":{}}', "Invalid"],
+		["malformed JSON", "{", "Invalid"],
 	])("rejects %s", async (_name, response, message) => {
 		const pipe = await serve(() => response);
 
@@ -48,7 +48,7 @@ describe.runIf(process.platform === "win32")("ASUS bridge client", () => {
 	it("times out when the bridge does not answer", async () => {
 		const pipe = await serve(() => undefined);
 
-		await expect(requestBridgeStatus(pipe, 100)).rejects.toThrow("a tempo");
+		await expect(requestBridgeStatus(pipe, 100)).rejects.toThrow("in time");
 	});
 
 	it("rejects when the bridge is absent", async () => {

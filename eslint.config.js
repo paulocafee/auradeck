@@ -1,10 +1,10 @@
 import { config } from "@elgato/eslint-config";
 
 export default [
-	{ ignores: ["com.auradeck.plugin.sdPlugin/bin/**"] },
+	{ ignores: ["com.paulocafee.auradeck.sdPlugin/bin/**"] },
 	...config.strict,
 	{
-		files: ["com.auradeck.plugin.sdPlugin/ui/**/*.js"],
+		files: ["com.paulocafee.auradeck.sdPlugin/ui/**/*.js"],
 		languageOptions: { globals: { document: "readonly", WebSocket: "readonly", window: "readonly" } },
 		rules: { "jsdoc/require-jsdoc": "off" },
 	},

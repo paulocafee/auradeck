@@ -56,29 +56,35 @@ function open(action: string, settings = {}): Page {
 			sent.push(JSON.parse(data));
 		}
 	}
-	runInNewContext(readFileSync("com.auradeck.plugin.sdPlugin/ui/panel.js", "utf8"), {
+	runInNewContext(readFileSync("com.paulocafee.auradeck.sdPlugin/ui/panel.js", "utf8"), {
 		document: { createElement: () => new Element(), getElementById: get }, WebSocket: Socket, window,
 	});
-	window.connectElgatoStreamDeckSocket!(1, "id", "register", "", JSON.stringify({ action: `com.auradeck.plugin.${action}`, payload: { settings } }));
+	window.connectElgatoStreamDeckSocket!(1, "id", "register", "", JSON.stringify({ action: `com.paulocafee.auradeck.${action}`, payload: { settings } }));
 	handlers.get("open")!({ data: "" });
 	return { get, receive: (payload) => handlers.get("message")!({ data: JSON.stringify({ event: "sendToPropertyInspector", payload }) }), sent };
 }
 
-const REPLY = { event: "panel", favorites: [{ hex: "#FF0000", name: "Vermelho" }], live: true, message: "" };
+const REPLY = { event: "panel", favorites: [{ hex: "#FF0000", name: "Red" }], live: true, message: "" };
 
 describe("shared panel page", () => {
 	it("chooses the color and name of a key", () => {
-		const { get, sent } = open("color", { color: "#00FF00", name: "Verde" });
+		const { get, sent } = open("color", { color: "#00FF00", name: "Green" });
 		expect(get("colorSection").hidden).toBe(false);
 		expect(get("stepSection").hidden).toBe(true);
 		expect(get("hex").value).toBe("#00FF00");
 		get("hex").value = "ff0080";
 		get("hex").fire("change");
-		expect(sent.at(-1)).toMatchObject({ event: "setSettings", payload: { color: "#FF0080", name: "Verde" } });
+		expect(sent.at(-1)).toMatchObject({ event: "setSettings", payload: { color: "#FF0080", name: "Green" } });
 		const before = sent.length;
 		get("hex").value = "rosa";
 		get("hex").fire("change");
 		expect(sent).toHaveLength(before);
+		expect(get("hexError").hidden).toBe(false);
+		get("hex").value = "#ff0080";
+		get("hex").fire("change");
+		expect(get("hexError").hidden).toBe(true);
+		get("help").fire("click");
+		expect(sent.at(-1)).toMatchObject({ event: "openUrl", payload: { url: expect.stringMatching(/^https:/) as string } });
 		expect(get("hex").value).toBe("#FF0080");
 	});
 
@@ -94,15 +100,15 @@ describe("shared panel page", () => {
 		expect(sent).toHaveLength(before);
 		get("step").fire("change");
 		expect(sent.at(-1)!.payload).toEqual({ step: 25 });
-		expect(open("test-encoder").get("stepValue").textContent).toBe("+/- 5 °");
+		expect(open("hue").get("stepValue").textContent).toBe("+/- 5 °");
 	});
 
 	it("chooses a favorite and keeps a deleted one visible", () => {
-		const { get, receive, sent } = open("test-keypad", { favorite: "#0000FF" });
+		const { get, receive, sent } = open("apply-favorite", { favorite: "#0000FF" });
 		receive(REPLY);
 		expect(get("live").checked).toBe(true);
 		expect(get("liveSection").hidden).toBe(true);
-		expect(get("favorite").children.map(({ textContent }) => textContent)).toEqual(["O que estiver selecionado no dial", "Vermelho (#FF0000)", "#0000FF (excluído)"]);
+		expect(get("favorite").children.map(({ textContent }) => textContent)).toEqual(["Selected on the Favorites dial", "Red (#FF0000)", "#0000FF (deleted)"]);
 		expect(get("favorite").value).toBe("#0000FF");
 		get("favorite").value = "#FF0000";
 		get("favorite").fire("change");
@@ -126,7 +132,7 @@ describe("panel commands", () => {
 		expect(update).toHaveBeenLastCalledWith({ live: true });
 		const removed = await panel.handle({ command: "removeFavorite", hex: "#FF0000" });
 		expect(removed?.favorites).toHaveLength(4);
-		expect(removed?.message).toBe("Favorito excluído.");
+		expect(removed?.message).toBe("Favorite deleted.");
 		for (const unknown of [null, "x", { command: "other" }]) expect(await panel.handle(unknown)).toBeUndefined();
 	});
 });

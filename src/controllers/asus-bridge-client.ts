@@ -37,18 +37,18 @@ export function requestBridgeStatus(pipeName: string, timeoutMs = 2000): Promise
 			settle();
 		};
 		const fail = (message: string): void => finish(() => reject(new Error(message)));
-		const timer = setTimeout(() => fail("Bridge não respondeu a tempo"), timeoutMs);
+		const timer = setTimeout(() => fail("The bridge did not answer in time"), timeoutMs);
 
 		socket.setEncoding("utf8");
 		socket.on("connect", () => socket.write('{"id":"status","method":"getStatus"}\n'));
-		socket.on("error", (error) => fail(`Bridge indisponível: ${error.message}`));
-		socket.on("close", () => fail("A Bridge encerrou a conexão"));
+		socket.on("error", (error) => fail(`Bridge unavailable: ${error.message}`));
+		socket.on("close", () => fail("The bridge closed the connection"));
 		socket.on("data", (chunk: string) => {
 			received += chunk;
 			const end = received.indexOf("\n");
 			if (end < 0) {
 				if (received.length > MAX_RESPONSE_LENGTH) {
-					fail("Resposta da Bridge muito grande");
+					fail("The bridge answer is too large");
 				}
 				return;
 			}
@@ -57,12 +57,12 @@ export function requestBridgeStatus(pipeName: string, timeoutMs = 2000): Promise
 			try {
 				response = JSON.parse(received.slice(0, end)) as BridgeResponse | null;
 			} catch {
-				fail("Resposta inválida da Bridge");
+				fail("Invalid bridge answer");
 				return;
 			}
 			const result = response?.result;
 			if (response?.id !== "status" || response.ok !== true || !Array.isArray(result?.services)) {
-				fail(response?.error?.message ?? "Resposta inválida da Bridge");
+				fail(response?.error?.message ?? "Invalid bridge answer");
 				return;
 			}
 			finish(() => resolve(result as BridgeStatus));

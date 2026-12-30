@@ -6,7 +6,7 @@
         "Keypad"
       ],
       "Icon": "imgs/actions/controls/color",
-      "Name": "Cor fixa",
+      "Name": "Fixed Color",
       "PropertyInspectorPath": "ui/panel.html",
       "States": [
         {
@@ -14,23 +14,23 @@
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Aplica a cor escolhida no painel. Use quantos botões quiser.",
-      "UUID": "com.auradeck.plugin.color"
+      "Tooltip": "Applies the color chosen in its settings. Use as many keys as you like.",
+      "UUID": "com.paulocafee.auradeck.color"
     },
     {
       "Controllers": [
         "Keypad"
       ],
       "Icon": "imgs/actions/controls/favorite",
-      "Name": "Aplicar favorito",
+      "Name": "Apply Favorite",
       "States": [
         {
           "Image": "imgs/actions/controls/favorite-key",
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Aplica um favorito fixo, escolhido no painel, ou o que estiver selecionado no dial.",
-      "UUID": "com.auradeck.plugin.test-keypad",
+      "Tooltip": "Applies one favorite, or the one selected on the Favorites dial.",
+      "UUID": "com.paulocafee.auradeck.apply-favorite",
       "PropertyInspectorPath": "ui/panel.html"
     },
     {
@@ -38,7 +38,7 @@
         "Keypad"
       ],
       "Icon": "imgs/actions/controls/save",
-      "Name": "Salvar favorito",
+      "Name": "Save Favorite",
       "PropertyInspectorPath": "ui/panel.html",
       "States": [
         {
@@ -46,8 +46,8 @@
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Salva nos favoritos a cor que está nos dials.",
-      "UUID": "com.auradeck.plugin.save-favorite"
+      "Tooltip": "Saves the color shown on the dials as a favorite.",
+      "UUID": "com.paulocafee.auradeck.save-favorite"
     },
     {
       "Controllers": [
@@ -57,21 +57,21 @@
         "Icon": "imgs/actions/controls/hue-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Aplicar",
-          "Rotate": "Escolher cor"
+          "Push": "Apply",
+          "Rotate": "Choose color"
         },
         "layout": "layouts/dial.json"
       },
       "Icon": "imgs/actions/controls/hue",
-      "Name": "Matiz (Hue)",
+      "Name": "Hue",
       "States": [
         {
           "Image": "imgs/actions/controls/hue-key",
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Gira para escolher o matiz e clica para aplicar.",
-      "UUID": "com.auradeck.plugin.test-encoder",
+      "Tooltip": "Turn to choose the hue, press to apply.",
+      "UUID": "com.paulocafee.auradeck.hue",
       "PropertyInspectorPath": "ui/panel.html"
     },
     {
@@ -82,21 +82,21 @@
         "Icon": "imgs/actions/controls/saturation-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Aplicar",
-          "Rotate": "Escolher cor"
+          "Push": "Apply",
+          "Rotate": "Choose color"
         },
         "layout": "layouts/dial.json"
       },
       "Icon": "imgs/actions/controls/saturation",
-      "Name": "Saturação",
+      "Name": "Saturation",
       "States": [
         {
           "Image": "imgs/actions/controls/saturation-key",
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Gira para escolher a saturação e clica para aplicar.",
-      "UUID": "com.auradeck.plugin.saturation",
+      "Tooltip": "Turn to choose the saturation, press to apply.",
+      "UUID": "com.paulocafee.auradeck.saturation",
       "PropertyInspectorPath": "ui/panel.html"
     },
     {
@@ -107,21 +107,21 @@
         "Icon": "imgs/actions/controls/brightness-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Aplicar",
-          "Rotate": "Escolher cor"
+          "Push": "Apply",
+          "Rotate": "Choose color"
         },
         "layout": "layouts/dial.json"
       },
       "Icon": "imgs/actions/controls/brightness",
-      "Name": "Brilho",
+      "Name": "Brightness",
       "States": [
         {
           "Image": "imgs/actions/controls/brightness-key",
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Gira para escolher o brilho e clica para aplicar.",
-      "UUID": "com.auradeck.plugin.brightness",
+      "Tooltip": "Turn to choose the brightness, press to apply.",
+      "UUID": "com.paulocafee.auradeck.brightness",
       "PropertyInspectorPath": "ui/panel.html"
     },
     {
@@ -132,29 +132,29 @@
         "Icon": "imgs/actions/controls/favorites-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Aplicar",
-          "Rotate": "Escolher favorito"
+          "Push": "Apply",
+          "Rotate": "Choose favorite"
         },
         "layout": "layouts/dial.json"
       },
       "Icon": "imgs/actions/controls/favorites",
-      "Name": "Favoritos",
+      "Name": "Favorites",
       "States": [
         {
           "Image": "imgs/actions/controls/favorites-key",
           "ShowTitle": false
         }
       ],
-      "Tooltip": "Gira para escolher um favorito e clica para aplicar.",
-      "UUID": "com.auradeck.plugin.favorites",
+      "Tooltip": "Turn to choose a favorite, press to apply.",
+      "UUID": "com.paulocafee.auradeck.favorites",
       "PropertyInspectorPath": "ui/panel.html"
     }
   ],
-  "Author": "AuraDeck",
+  "Author": "paulocafee",
   "Category": "AuraDeck",
   "CategoryIcon": "imgs/plugin/category-icon",
   "CodePath": "bin/plugin.js",
-  "Description": "Cor estática ASUS Aura pelo Stream Deck +.",
+  "Description": "Control ASUS Aura Sync lighting from Stream Deck: choose, preview and apply one color to your motherboard, ARGB headers, graphics card and memory.",
   "Icon": "imgs/plugin/marketplace",
   "Name": "AuraDeck",
   "Nodejs": {
@@ -170,6 +170,8 @@
   "Software": {
     "MinimumVersion": "7.1"
   },
-  "UUID": "com.auradeck.plugin",
-  "Version": "1.0.0.0"
+  "UUID": "com.paulocafee.auradeck",
+  "Version": "1.1.0.0",
+  "URL": "https://github.com/paulocafee/auradeck",
+  "SupportURL": "https://github.com/paulocafee/auradeck#readme"
 }

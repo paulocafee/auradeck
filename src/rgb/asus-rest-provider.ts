@@ -98,14 +98,14 @@ export class AsusRestProvider implements RgbProvider {
 			if (!(error instanceof AsusRestError) || error.resultCode !== "13") {
 				throw error;
 			}
-			this.log("Código 13: o serviço já tem uma categoria aberta; verificando a sessão com um PUT");
+			this.log("Code 13: the service already has an open category; checking the session with a PUT");
 			try {
 				await this.setColor(color);
 			} catch (verification) {
 				if (!(verification instanceof AsusRestError)) {
 					throw verification;
 				}
-				throw new AsusRestError("13", `${error.message} A sessão aberta não aceita cores (${verification.message}) Reinicie o GameSDK Service e conecte de novo.`, { cause: verification });
+				throw new AsusRestError("13", `${error.message} The open session does not accept colors (${verification.message}) Restart the GameSDK Service and connect again.`, { cause: verification });
 			}
 			return "resumed";
 		}
@@ -134,16 +134,16 @@ export class AsusRestProvider implements RgbProvider {
 		} catch (error) {
 			const { cause, message, name } = error as Error;
 			if (name === "TimeoutError" || name === "AbortError") {
-				throw new AsusRequestError("timeout", `O GameSDK Service não respondeu em ${this.timeouts[method] / 1000} s (${method}).`, { cause: error });
+				throw new AsusRequestError("timeout", `The GameSDK Service did not answer in ${this.timeouts[method] / 1000} s (${method}).`, { cause: error });
 			}
 			const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : message;
 			throw code === "ECONNREFUSED"
-				? new AsusRequestError("refused", `O GameSDK Service não está aceitando conexões (${method}).`, { cause: error })
-				: new AsusRequestError("transport", `A conexão com o GameSDK Service caiu (${method}: ${code}).`, { cause: error });
+				? new AsusRequestError("refused", `The GameSDK Service is not accepting connections (${method}).`, { cause: error })
+				: new AsusRequestError("transport", `The connection to the GameSDK Service was lost (${method}: ${code}).`, { cause: error });
 		}
 
 		if (!response.ok) {
-			throw new AsusRequestError("http", `O GameSDK Service retornou HTTP ${response.status} (${method}).`);
+			throw new AsusRequestError("http", `The GameSDK Service returned HTTP ${response.status} (${method}).`);
 		}
 		let result: unknown;
 		try {
@@ -154,7 +154,7 @@ export class AsusRestProvider implements RgbProvider {
 		}
 		const code = String(result);
 		if (!/^-?\d+$/.test(code)) {
-			throw new AsusRequestError("invalid", `Resposta inválida do GameSDK Service (${method}).`);
+			throw new AsusRequestError("invalid", `Invalid answer from the GameSDK Service (${method}).`);
 		}
 		return { code, status: response.status };
 	}
@@ -166,7 +166,7 @@ export class AsusRestProvider implements RgbProvider {
 			this.log(`${method} ${this.url}${path} body=${body} -> ${outcome}, ${Date.now() - started} ms`);
 		};
 		if (method === "POST") {
-			this.log(`POST ${this.url}${path} body=${body}: iniciando`);
+			this.log(`POST ${this.url}${path} body=${body}: starting`);
 		}
 
 		try {
@@ -176,7 +176,7 @@ export class AsusRestProvider implements RgbProvider {
 				report(`HTTP ${status}, result ${code}${name}`);
 			}
 			if (code !== "0") {
-				throw new AsusRestError(code, `O GameSDK Service recusou ${method}: código ${code}${name}.`);
+				throw new AsusRestError(code, `The GameSDK Service refused ${method}: code ${code}${name}.`);
 			}
 		} catch (error) {
 			if (error instanceof AsusRequestError) {

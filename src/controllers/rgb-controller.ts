@@ -65,7 +65,7 @@ export class RgbController {
 	private lastAttempt: string | undefined;
 	private lastCommandAt = 0;
 	private lastError: string | undefined;
-	private lastOperation = "nenhuma";
+	private lastOperation = "none";
 	private readonly listeners: (() => void)[] = [];
 	private readonly log: (message: string) => void;
 	private readonly minIntervalMs: number;
@@ -165,8 +165,8 @@ export class RgbController {
 		}
 		if (state === "connected" && this.sessionLost(service)) {
 			this.enter("serviceUnavailable", service.state === "running"
-				? "O GameSDK Service foi reiniciado e a sessão foi perdida. Conecte de novo."
-				: "O GameSDK Service parou. Inicie-o e conecte de novo.");
+				? "The GameSDK Service restarted and the session was lost. Connect again."
+				: "The GameSDK Service stopped. Start it and connect again.");
 		} else if (state === "serviceUnavailable" && service.state === "running") {
 			this.setState("disconnected");
 		}
@@ -202,7 +202,7 @@ export class RgbController {
 			try {
 				await this.provider.setColor(hexToRgb(this.sent!), true);
 			} catch (error) {
-				this.log(`RGB: falha ao repetir a cor sozinho, após ${this.repeats} repetições aceitas`);
+				this.log(`RGB: automatic color repeat failed after ${this.repeats} accepted repeats`);
 				throw error;
 			}
 			this.repeats++;
@@ -252,7 +252,7 @@ export class RgbController {
 
 		const service = await this.readService();
 		if (service && service.state !== "running") {
-			this.enter("serviceUnavailable", "O GameSDK Service está parado. Inicie-o e conecte de novo.");
+			this.enter("serviceUnavailable", "The GameSDK Service is stopped. Start it and connect again.");
 			return false;
 		}
 		this.servicePid = service?.pid;
@@ -262,7 +262,7 @@ export class RgbController {
 			await this.fail(error, true);
 			return false;
 		}
-		this.record(this.resumed ? "sessão existente retomada" : "controle adquirido");
+		this.record(this.resumed ? "existing session resumed" : "control acquired");
 		this.setState("connected");
 		return this.request(true);
 	}
@@ -306,7 +306,7 @@ export class RgbController {
 					this.lastCommandAt = Date.now();
 					this.onAccepted(color);
 					this.sending = false;
-					this.record(`${hex} ${this.provider.simulated ? "simulado" : "aceito pela ASUS"}`);
+					this.record(`${hex} ${this.provider.simulated ? "simulated" : "accepted by ASUS"}`);
 				});
 			}
 		} catch {
@@ -321,14 +321,14 @@ export class RgbController {
 		this.lastError = error;
 		this.sent = undefined;
 		this.servicePid = undefined;
-		this.record(`falha: ${error}`);
+		this.record(`failed: ${error}`);
 		this.setState(state);
 	}
 
 	private exclusive(operation: () => Promise<void>): Promise<void> {
 		const run = this.queue.then(async () => {
 			if (this.state !== "connected") {
-				throw new Error("Conecte o controle ASUS primeiro.");
+				throw new Error("Connect to ASUS first.");
 			}
 			try {
 				await operation();
@@ -352,11 +352,11 @@ export class RgbController {
 		}
 		const kind = error instanceof AsusRequestError ? error.kind : "invalid";
 		if (kind === "refused") {
-			this.enter("serviceUnavailable", `${message} Inicie o serviço e conecte de novo.`);
+			this.enter("serviceUnavailable", `${message} Start the service and connect again.`);
 			return;
 		}
 		const state = acquiring && kind === "timeout" ? "unknown" : "communicationError";
-		this.enter(state, state === "unknown" ? `${message} Não se sabe se o controle foi adquirido; conecte de novo para verificar.` : message);
+		this.enter(state, state === "unknown" ? `${message} It is unknown whether control was acquired; connect again to check.` : message);
 
 		// Windows takes a moment to report a crashed service as stopped.
 		for (let poll = 0; kind !== "http" && kind !== "invalid" && poll < 4 && this.state === state; poll++) {
@@ -365,7 +365,7 @@ export class RgbController {
 				return;
 			}
 			if (this.state === state && (service.state !== "running" || (pid !== undefined && service.pid !== pid))) {
-				this.enter("serviceUnavailable", `O GameSDK Service da ASUS parou durante o comando. ${service.state === "running" ? "Ele já voltou" : "Inicie o serviço"}; conecte de novo.`);
+				this.enter("serviceUnavailable", `The ASUS GameSDK Service stopped during the command. ${service.state === "running" ? "It is running again" : "Start the service"}; connect again.`);
 				return;
 			}
 			await delay(this.servicePollMs);
@@ -387,7 +387,7 @@ export class RgbController {
 	}
 
 	private record(operation: string): void {
-		this.lastOperation = `${new Date().toLocaleTimeString("pt-BR")} ${operation}`;
+		this.lastOperation = `${new Date().toLocaleTimeString("en-GB")} ${operation}`;
 		this.log(`RGB: ${operation}`);
 		this.notify();
 	}
@@ -415,7 +415,7 @@ export class RgbController {
 
 	private setState(state: ConnectionState): void {
 		if (state !== this.state) {
-			this.log(`Conexão: ${this.state} -> ${state}`);
+			this.log(`Connection: ${this.state} -> ${state}`);
 		}
 		this.state = state;
 		this.notify();

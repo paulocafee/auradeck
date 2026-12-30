@@ -1,4 +1,5 @@
-const INTERVAL_MS = 60;
+// Elgato asks for at most 10 updates per second.
+const INTERVAL_MS = 100;
 
 type Slot = { busy: boolean; last: string | undefined; next: (() => string) | undefined };
 

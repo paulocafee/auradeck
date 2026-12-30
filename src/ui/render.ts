@@ -10,11 +10,11 @@ const APPLIED = "#5CF29A";
 const NEUTRAL = "#D5D5DE";
 
 const PROBLEMS: Partial<Record<ConnectionState, string>> = {
-	acquisitionError: "ERRO ASUS",
-	communicationError: "ERRO DE CONEXÃO",
-	connecting: "CONECTANDO…",
-	serviceUnavailable: "SERVIÇO PARADO",
-	unknown: "SEM RESPOSTA",
+	acquisitionError: "ASUS ERROR",
+	communicationError: "CONNECTION ERROR",
+	connecting: "CONNECTING…",
+	serviceUnavailable: "SERVICE STOPPED",
+	unknown: "NO RESPONSE",
 };
 
 export type Status = { readonly color: string; readonly text: string };
@@ -23,7 +23,8 @@ export type Status = { readonly color: string; readonly text: string };
 export type Feedback = {
 	icon: string;
 	indicator: { bar_bg_c: string; value: number };
-	title: { color: string; value: string };
+	/** Not named `title`: Stream Deck controls that item and would hide it. */
+	label: { color: string; value: string };
 	value: { color: string; value: string };
 };
 
@@ -106,10 +107,10 @@ export function describeProblem(snapshot: RgbSnapshot): Status | undefined {
 export function describeColor(snapshot: RgbSnapshot, hex: string): Status {
 	const problem = describeProblem(snapshot);
 	if (problem) return problem;
-	if (hex !== snapshot.targetHex) return { color: PENDING, text: "CLIQUE P/ APLICAR" };
-	if (snapshot.simulated) return { color: NEUTRAL, text: "SIMULAÇÃO" };
-	if (snapshot.sending) return { color: NEUTRAL, text: "ENVIANDO…" };
-	return isOnDevices(snapshot, hex) ? { color: APPLIED, text: "APLICADO" } : { color: NEUTRAL, text: "CLIQUE P/ APLICAR" };
+	if (hex !== snapshot.targetHex) return { color: PENDING, text: "PRESS TO APPLY" };
+	if (snapshot.simulated) return { color: NEUTRAL, text: "SIMULATION" };
+	if (snapshot.sending) return { color: NEUTRAL, text: "SENDING…" };
+	return isOnDevices(snapshot, hex) ? { color: APPLIED, text: "APPLIED" } : { color: NEUTRAL, text: "PRESS TO APPLY" };
 }
 
 /**
@@ -186,8 +187,8 @@ function channelIcon(channel: keyof HsvColor, { hex, hsv }: RgbSnapshot): string
 	}
 }
 
-function title(label: string, status: Status): Feedback["title"] {
-	if (status.color === PENDING && status.text !== PROBLEMS.connecting) return { color: PENDING, value: `${label} · CLIQUE` };
+function heading(label: string, status: Status): Feedback["label"] {
+	if (status.color === PENDING && status.text !== PROBLEMS.connecting) return { color: PENDING, value: `${label} · PRESS` };
 	return status.color === FAILED || status.color === PENDING ? { color: status.color, value: status.text } : { color: "#FFFFFF", value: label };
 }
 
@@ -204,7 +205,7 @@ export function renderDial(view: DialView): Feedback {
 	return {
 		icon: encodeSvg(svg(112, 112, "", channelIcon(channel, snapshot) + applied)),
 		indicator: { bar_bg_c: scale(channelColors(channel, hsv)), value: Math.round(channel === "hue" ? hsv.hue / 3.6 : hsv[channel]) },
-		title: title(label, describeColor(snapshot, hex)),
+		label: heading(label, describeColor(snapshot, hex)),
 		value: { color: "#FFFFFF", value: channel === "hue" ? `${Math.round(hsv.hue) % 360}°` : `${Math.round(hsv[channel])}%` },
 	};
 }
@@ -222,7 +223,7 @@ export function renderFavorites(view: FavoriteView): Feedback {
 	return {
 		icon: encodeSvg(svg(112, 112, "", ring + center(selected, 25))),
 		indicator: { bar_bg_c: hexes.length === 1 ? selected : scale(hexes), value: hexes.length === 1 ? 50 : Math.round((index / (hexes.length - 1)) * 100) },
-		title: title(shorten(name, 11), status),
+		label: heading(shorten(name, 11), status),
 		value: { color: "#FFFFFF", value: `${index + 1}/${hexes.length}` },
 	};
 }

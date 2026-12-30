@@ -36,8 +36,8 @@ export class Panel {
 				return this.state();
 			case "removeFavorite":
 				return this.state(typeof hex === "string" && await this.favorites.remove(hex)
-					? "Favorito excluído."
-					: "Não foi possível excluir: mantenha ao menos um favorito.");
+					? "Favorite deleted."
+					: "Could not delete it: keep at least one favorite.");
 			default:
 				return undefined;
 		}

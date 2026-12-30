@@ -1,16 +1,24 @@
 # Changelog
 
+## 1.1.0
+
+Prepared for Elgato Marketplace.
+
+- The plugin is now in English, the language Marketplace requires.
+- Dials show their name, the `PRESS` notice and connection problems, which Stream Deck was hiding.
+- Settings warn about an invalid color code and link to the setup guide.
+- Keys and dials are updated at most 10 times per second.
+- Definitive plugin and action identifiers. **Uninstall version 1.0.0 before installing this one and add the actions to your profile again.** Favorites and options are kept.
+
 ## 1.0.0
 
-Primeira versão.
+First version.
 
-- Dials de **Matiz**, **Saturação**, **Brilho** e **Favoritos**: girar mostra a prévia e clicar aplica, com passo ajustável e a opção de aplicar ao girar.
-- Teclas **Cor fixa**, **Aplicar favorito** e **Salvar favorito**, desenhadas na cor que aplicam. Até 24 favoritos.
-- Placa-mãe, fitas e fans ARGB, placa de vídeo e memória RAM mudam no mesmo comando.
-- Conexão automática ao abrir o Stream Deck e quando o serviço da ASUS volta.
-- Favoritos e opções mantidos nas atualizações.
-- Registro de funcionamento em `%LOCALAPPDATA%\AuraDeck\logs\auradeck.log`.
+- **Hue**, **Saturation**, **Brightness** and **Favorites** dials: turning shows a preview and pressing applies it.
+- **Fixed Color**, **Apply Favorite** and **Save Favorite** keys, drawn in the color they apply. Up to 24 favorites.
+- Motherboard, ARGB strips and fans, graphics card and memory change in the same command.
+- Automatic connection when Stream Deck opens and when the ASUS service returns.
 
-### Problema conhecido
+### Known issue
 
-- O GameSDK Service, da ASUS, pode fechar sozinho. O README explica como pedir ao Windows para religá-lo.
+- The ASUS GameSDK Service can close by itself. The README explains how to let Windows restart it.

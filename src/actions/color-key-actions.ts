@@ -90,7 +90,7 @@ abstract class ColorKey extends SingletonAction<KeySettings> {
 /**
  * Applies the color chosen in its own panel.
  */
-@action({ UUID: "com.auradeck.plugin.color" })
+@action({ UUID: "com.paulocafee.auradeck.color" })
 export class FixedColorKeyAction extends ColorKey {
 	protected press({ color }: KeySettings): Promise<boolean> {
 		return this.rgb.applyRgb(hexToRgb(readHex(color) ?? DEFAULT_COLOR));
@@ -104,9 +104,8 @@ export class FixedColorKeyAction extends ColorKey {
 
 /**
  * Applies the favorite chosen in its panel, or the one selected on the dial.
- * The UUID is kept to preserve actions in user profiles.
  */
-@action({ UUID: "com.auradeck.plugin.test-keypad" })
+@action({ UUID: "com.paulocafee.auradeck.apply-favorite" })
 export class ApplyFavoriteKeyAction extends ColorKey {
 	public constructor(
 		rgb: RgbController,
@@ -137,7 +136,7 @@ export class ApplyFavoriteKeyAction extends ColorKey {
 /**
  * Saves the color shown on the dials.
  */
-@action({ UUID: "com.auradeck.plugin.save-favorite" })
+@action({ UUID: "com.paulocafee.auradeck.save-favorite" })
 export class SaveFavoriteKeyAction extends ColorKey {
 	private readonly messages = new Map<string, string>();
 
@@ -150,7 +149,7 @@ export class SaveFavoriteKeyAction extends ColorKey {
 
 	protected async press({ name }: KeySettings, id: string): Promise<boolean> {
 		const result = await this.favorites.add(this.rgb.snapshot.hex, name);
-		this.messages.set(id, { exists: "JÁ SALVO", renamed: "RENOMEADO", saved: "SALVO" }[result]);
+		this.messages.set(id, { exists: "EXISTS", renamed: "RENAMED", saved: "SAVED" }[result]);
 		this.repaint();
 		setTimeout(() => {
 			this.messages.delete(id);
@@ -162,6 +161,6 @@ export class SaveFavoriteKeyAction extends ColorKey {
 	protected view(_settings: KeySettings, id: string): KeyView {
 		const { hex } = this.rgb.snapshot;
 		const message = this.messages.get(id);
-		return { caption: message ?? "SALVAR", hex, icon: message ? "check" : "plus", status: undefined };
+		return { caption: message ?? "SAVE", hex, icon: message ? "check" : "plus", status: undefined };
 	}
 }

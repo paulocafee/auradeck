@@ -18,16 +18,16 @@ describe("FavoriteStore", () => {
 
 		expect(persist).toHaveBeenCalledTimes(2);
 		expect(persist).toHaveBeenLastCalledWith([
-			{ hex: "#FF0000", name: "Vermelho" }, { hex: "#00FF00", name: "Verde" }, { hex: "#0000FF", name: "Azul" },
-			{ hex: "#00FFFF", name: "Ciano" }, { hex: "#FF0080", name: "Rosa" },
+			{ hex: "#FF0000", name: "Red" }, { hex: "#00FF00", name: "Green" }, { hex: "#0000FF", name: "Blue" },
+			{ hex: "#00FFFF", name: "Cyan" }, { hex: "#FF0080", name: "Pink" },
 		]);
 	});
 
 	it("wraps in both directions", () => {
 		const store = new FavoriteStore();
 
-		expect(store.move(-1).name).toBe("Rosa");
-		expect(store.move(2).name).toBe("Verde");
+		expect(store.move(-1).name).toBe("Pink");
+		expect(store.move(2).name).toBe("Green");
 	});
 
 	it("restores valid stored colors only and never empties the list", async () => {
@@ -67,6 +67,6 @@ describe("FavoriteStore", () => {
 		const store = new FavoriteStore();
 		store.move(2);
 		await store.remove("#FF0000");
-		expect(store.current.name).toBe("Azul");
+		expect(store.current.name).toBe("Blue");
 	});
 });

@@ -44,9 +44,9 @@ const SIMULATED = process.env.AURADECK_PROVIDER === "simulation";
 export class AuraDeckPlugin {
 	private acceptedAt = 0;
 	private readonly asus = new AsusRestProvider(undefined, undefined, (message) => logInfo(`ASUS REST: ${message}`));
-	private readonly backup = new SettingsBackup((error) => logError(`Cópia das configurações: ${String(error)}`));
+	private readonly backup = new SettingsBackup((error) => logError(`Settings backup: ${String(error)}`));
 	private readonly bridge = new BridgeMonitor(logInfo);
-	private readonly colorFile = new ColorFile(undefined, (error) => logError(`Arquivo de cor não gravado: ${String(error)}`));
+	private readonly colorFile = new ColorFile(undefined, (error) => logError(`Color file not written: ${String(error)}`));
 	private readonly favorites = new FavoriteStore((favorites) => this.settings.update({ favorites }));
 	private readonly rgb = new RgbController(SIMULATED ? new SimulatedRgbProvider() : this.asus, {
 		log: logInfo,
@@ -54,7 +54,7 @@ export class AuraDeckPlugin {
 			onAccepted: (color): void => {
 				this.acceptedAt = Date.now();
 				void this.colorFile.publish(color);
-				this.session.authorize().catch((error: unknown) => logError(`Autorização não salva: ${String(error)}`));
+				this.session.authorize().catch((error: unknown) => logError(`Authorization not saved: ${String(error)}`));
 			},
 			readService: (): Promise<ServiceStatus | undefined> => this.bridge.readGameService(),
 		}),
@@ -80,7 +80,7 @@ export class AuraDeckPlugin {
 	public start(): void {
 		streamDeck.logger.setLevel("info");
 		startFileLog();
-		logInfo(`AuraDeck iniciado. Provider: ${SIMULATED ? "simulação" : "ASUS Aura"}`);
+		logInfo(`AuraDeck started. Provider: ${SIMULATED ? "simulation" : "ASUS Aura"}`);
 		this.bridge.start();
 		for (const registered of [
 			new FixedColorKeyAction(this.rgb),
@@ -99,7 +99,7 @@ export class AuraDeckPlugin {
 				.then((message) => message && streamDeck.ui.sendToPropertyInspector(message))
 				.catch(logError);
 		});
-		void this.initialize().catch((error: unknown) => logError(`Falha ao iniciar: ${String(error)}`));
+		void this.initialize().catch((error: unknown) => logError(`Failed to start: ${String(error)}`));
 	}
 
 	// Repeating a color would undo a newer choice made in Armoury Crate.
@@ -122,7 +122,7 @@ export class AuraDeckPlugin {
 		const { autoConnect, color, favorites, favoritesVersion, live } = await stored;
 		if (favoritesVersion !== FAVORITES_VERSION) {
 			// Lists from test versions start over; the old one stays in the log. A new installation has none.
-			if (favorites) logInfo(`Favoritos reiniciados. Lista anterior: ${JSON.stringify(favorites)}`);
+			if (favorites) logInfo(`Favorites reset. Previous list: ${JSON.stringify(favorites)}`);
 			await this.settings.update({ favorites: undefined, favoritesVersion: FAVORITES_VERSION });
 		}
 		this.rgb.live = live === true;
@@ -130,7 +130,7 @@ export class AuraDeckPlugin {
 		this.rgb.restore(color);
 		this.saveColorOnChange();
 		if (SIMULATED) return;
-		const run = (): void => void this.check().catch((error: unknown) => logError(`Falha na verificação: ${String(error)}`));
+		const run = (): void => void this.check().catch((error: unknown) => logError(`Check failed: ${String(error)}`));
 		run();
 		setInterval(run, SERVICE_CHECK_MS);
 	}
@@ -138,12 +138,12 @@ export class AuraDeckPlugin {
 	/** Records the Windows services whenever one changes. */
 	private async logServices(): Promise<void> {
 		const status = await this.bridge.status().catch(() => undefined);
-		const services = status?.services.map(({ name, pid, state }) => `${name}=${state}${pid ? ` (PID ${pid})` : ""}`).join(", ") ?? "Bridge sem resposta";
+		const services = status?.services.map(({ name, pid, state }) => `${name}=${state}${pid ? ` (PID ${pid})` : ""}`).join(", ") ?? "no answer from the bridge";
 		const starting = this.services === undefined && !status;
 		if (services !== this.services) {
 			this.services = services;
 			// The bridge is still opening on the first check.
-			if (!starting) logInfo(`Serviços: ${services}`);
+			if (!starting) logInfo(`Services: ${services}`);
 		}
 	}
 
@@ -155,7 +155,7 @@ export class AuraDeckPlugin {
 			clearTimeout(timer);
 			timer = setTimeout(() => {
 				saved = this.rgb.snapshot.target;
-				this.settings.update({ color: saved }).catch((error: unknown) => logError(`Cor não salva: ${String(error)}`));
+				this.settings.update({ color: saved }).catch((error: unknown) => logError(`Color not saved: ${String(error)}`));
 			}, SAVE_COLOR_MS);
 		});
 	}

@@ -11,5 +11,5 @@
     "strict": true
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "com.auradeck.plugin.sdPlugin/bin"]
+  "exclude": ["node_modules", "com.paulocafee.auradeck.sdPlugin/bin"]
 }

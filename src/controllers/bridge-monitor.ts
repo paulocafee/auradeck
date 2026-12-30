@@ -36,21 +36,21 @@ export class BridgeMonitor {
 
 	public start(): void {
 		if (process.platform !== "win32" || !existsSync(this.executable)) {
-			this.log("Bridge não encontrada; execute npm run build:bridge");
+			this.log("Bridge not found; run npm run build:bridge");
 			return;
 		}
 		let ended = false;
 		const onEnd = (reason: string): void => {
 			if (ended) return;
 			ended = true;
-			this.log(`Bridge encerrada: ${reason}`);
+			this.log(`Bridge ended: ${reason}`);
 			if (this.restarts++ < MAX_RESTARTS) {
 				setTimeout(() => this.start(), RESTART_DELAY_MS).unref();
 			}
 		};
 		spawn(this.executable, ["--parent-pid", String(process.pid), "--pipe", this.pipeName], { stdio: "ignore", windowsHide: true })
 			.on("error", (error) => onEnd(error.message))
-			.on("exit", (code) => onEnd(`código ${code}`))
+			.on("exit", (code) => onEnd(`code ${code}`))
 			.unref();
 	}
 

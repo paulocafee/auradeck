@@ -104,30 +104,29 @@ abstract class ChannelDialAction extends SharedDialAction {
 	}
 }
 
-// The UUID predates the other dials; changing it would drop the action from existing profiles.
-@action({ UUID: "com.auradeck.plugin.test-encoder" })
+@action({ UUID: "com.paulocafee.auradeck.hue" })
 export class HueDialAction extends ChannelDialAction {
 	protected readonly channel = "hue";
-	protected readonly label = "Matiz";
+	protected readonly label = "Hue";
 	protected override readonly maximum = 180;
 }
 
-@action({ UUID: "com.auradeck.plugin.saturation" })
+@action({ UUID: "com.paulocafee.auradeck.saturation" })
 export class SaturationDialAction extends ChannelDialAction {
 	protected readonly channel = "saturation";
-	protected readonly label = "Saturação";
+	protected readonly label = "Saturation";
 }
 
-@action({ UUID: "com.auradeck.plugin.brightness" })
+@action({ UUID: "com.paulocafee.auradeck.brightness" })
 export class BrightnessDialAction extends ChannelDialAction {
 	protected readonly channel = "value";
-	protected readonly label = "Brilho";
+	protected readonly label = "Brightness";
 }
 
 /**
  * Rotation browses; pressing applies the selected favorite. Rotation also applies it when live is on.
  */
-@action({ UUID: "com.auradeck.plugin.favorites" })
+@action({ UUID: "com.paulocafee.auradeck.favorites" })
 export class FavoriteDialAction extends SharedDialAction {
 	public constructor(
 		rgb: RgbController,

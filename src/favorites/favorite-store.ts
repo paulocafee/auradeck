@@ -39,7 +39,7 @@ export class FavoriteStore {
 			const color = hexToRgb(hex);
 			const normalizedName = name.trim();
 			if (normalizedName.length > 32) {
-				throw new Error("O nome deve ter até 32 caracteres.");
+				throw new Error("The name can have up to 32 characters.");
 			}
 			const existing = this.indexOf(hex);
 			if (existing >= 0) {
@@ -52,7 +52,7 @@ export class FavoriteStore {
 				return renamed ? "renamed" : "exists";
 			}
 			if (this.items.length >= LIMIT) {
-				throw new Error(`Limite de ${LIMIT} favoritos; exclua um no painel.`);
+				throw new Error(`Limit of ${LIMIT} favorites; delete one in the panel.`);
 			}
 			await this.replace([...this.items, { name: normalizedName || rgbToHex(color), color }]);
 			this.selected = this.items.length - 1;

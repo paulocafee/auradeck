@@ -1,22 +1,22 @@
 {
   "name": "auradeck",
-  "version": "1.0.0",
-  "description": "Stream Deck + plugin for controlling RGB color through a replaceable provider.",
+  "version": "1.1.0",
+  "description": "Stream Deck plugin that controls ASUS Aura Sync lighting.",
   "license": "UNLICENSED",
-  "author": "AuraDeck",
+  "author": "paulocafee",
   "type": "module",
-  "main": "com.auradeck.plugin.sdPlugin/bin/plugin.js",
+  "main": "com.paulocafee.auradeck.sdPlugin/bin/plugin.js",
   "scripts": {
     "build": "rollup -c",
-    "build:bridge": "dotnet publish src/asus-bridge -c Release -r win-x64 --self-contained false -p:DebugType=none -o com.auradeck.plugin.sdPlugin/bin/aura-bridge",
+    "build:bridge": "dotnet publish src/asus-bridge -c Release -r win-x64 --self-contained false -p:DebugType=none -o com.paulocafee.auradeck.sdPlugin/bin/aura-bridge",
     "test:bridge": "dotnet test tests/AsusBridge.Tests",
-    "watch": "rollup -c -w --watch.onEnd=\"streamdeck restart com.auradeck.plugin\"",
+    "watch": "rollup -c -w --watch.onEnd=\"streamdeck restart com.paulocafee.auradeck\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "validate": "streamdeck validate com.auradeck.plugin.sdPlugin --no-update-check",
-    "package": "npm run build && npm run build:bridge && streamdeck pack com.auradeck.plugin.sdPlugin --output dist --force --no-update-check --no-file-list && node scripts/name-package.mjs"
+    "validate": "streamdeck validate com.paulocafee.auradeck.sdPlugin --no-update-check",
+    "package": "npm run build && npm run build:bridge && streamdeck pack com.paulocafee.auradeck.sdPlugin --output dist --force --no-update-check --no-file-list && node scripts/name-package.mjs"
   },
   "keywords": [
     "elgato",

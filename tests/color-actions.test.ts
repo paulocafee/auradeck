@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@elgato/streamdeck", () => ({
@@ -45,13 +47,21 @@ function setup(): { connect: Mock; rgb: RgbController; setColor: Mock } {
 }
 
 describe("dials", () => {
+	it("fills every layout item, none of them controlled by Stream Deck", async () => {
+		const control = await place(new HueDialAction(setup().rgb), "dial");
+		const { items } = JSON.parse(readFileSync("com.paulocafee.auradeck.sdPlugin/layouts/dial.json", "utf8")) as { items: { key: string }[] };
+		const keys = items.map(({ key }) => key).sort();
+		await vi.waitFor(() => expect(Object.keys(control.setFeedback.mock.lastCall![0] as Feedback).sort()).toEqual(keys));
+		expect(keys).not.toContain("title");
+	});
+
 	it("previews while turning and applies, connecting by itself, on press", async () => {
 		const { connect, rgb, setColor } = setup();
 		const action = new HueDialAction(rgb);
 		const control = await place(action, "dial");
 		action.onDialRotate(event(control, { ticks: 24 }));
 		expect(rgb.snapshot).toMatchObject({ hex: "#00FF00", pending: true, targetHex: "#FF0000" });
-		await vi.waitFor(() => expect(drawing(control)).toContain("Matiz · CLIQUE"));
+		await vi.waitFor(() => expect(drawing(control)).toContain("Hue · PRESS"));
 		expect(drawing(control)).toContain("120°");
 		// The color still on the devices stays beside the preview.
 		expect(drawing(control)).toMatch(/cx="94"[^>]*fill="#FF0000"/);
@@ -60,7 +70,7 @@ describe("dials", () => {
 		await action.onDialDown(event(control));
 		expect(connect).toHaveBeenCalledOnce();
 		expect(setColor.mock.calls).toEqual([[{ red: 0, green: 255, blue: 0 }]]);
-		await vi.waitFor(() => expect(drawing(control)).toContain('"value":"Matiz"'));
+		await vi.waitFor(() => expect(drawing(control)).toContain('"value":"Hue"'));
 		expect(control.showAlert).not.toHaveBeenCalled();
 	});
 
@@ -99,7 +109,7 @@ describe("dials", () => {
 		const action = new FavoriteDialAction(rgb, new FavoriteStore());
 		const control = await place(action, "dial");
 		action.onDialRotate(event(control, { ticks: -1 }));
-		await vi.waitFor(() => expect(drawing(control)).toContain("Rosa"));
+		await vi.waitFor(() => expect(drawing(control)).toContain("Pink"));
 		expect(setColor).not.toHaveBeenCalled();
 		await action.onDialDown(event(control));
 		expect(rgb.snapshot).toMatchObject({ hex: "#FF0080", accepted: true });
@@ -112,7 +122,7 @@ describe("dials", () => {
 		const control = await place(action, "dial");
 		await action.onDialDown(event(control));
 		expect(control.showAlert).toHaveBeenCalledOnce();
-		await vi.waitFor(() => expect(drawing(control)).toContain("ERRO DE CONEXÃO"));
+		await vi.waitFor(() => expect(drawing(control)).toContain("CONNECTION ERROR"));
 	});
 });
 
@@ -148,7 +158,7 @@ describe("keys", () => {
 		const favorites = new FavoriteStore();
 		const action = new ApplyFavoriteKeyAction(rgb, favorites);
 		const fixed = await place(action, "key", { favorite: "#0000FF" });
-		expect(drawing(fixed)).toContain("Azul");
+		expect(drawing(fixed)).toContain("Blue");
 		await favorites.remove("#0000FF");
 		await action.onKeyDown(event(fixed, { settings: { favorite: "#0000FF" } }));
 		expect(rgb.snapshot.hex).toBe("#0000FF");
@@ -166,7 +176,7 @@ describe("keys", () => {
 		void rgb.adjust("hue", 30);
 		await action.onKeyDown(event(control, { settings: { name: "Laranja" } }));
 		expect(favorites.current).toMatchObject({ name: "Laranja", color: { red: 255, green: 128, blue: 0 } });
-		await vi.waitFor(() => expect(drawing(control)).toContain(">SALVO<"));
+		await vi.waitFor(() => expect(drawing(control)).toContain(">SAVED<"));
 		persist.mockRejectedValueOnce(new Error("falha"));
 		await action.onKeyDown(event(control, { settings: { name: "Outro" } }));
 		expect(control.showAlert).toHaveBeenCalledOnce();

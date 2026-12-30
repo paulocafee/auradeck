@@ -6,7 +6,7 @@ import path from "node:path";
 import url from "node:url";
 
 const isWatching = Boolean(process.env.ROLLUP_WATCH);
-const pluginDirectory = "com.auradeck.plugin.sdPlugin";
+const pluginDirectory = "com.paulocafee.auradeck.sdPlugin";
 
 /** @type {import("rollup").RollupOptions} */
 export default {

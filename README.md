@@ -1,137 +1,122 @@
-<img src="docs/images/icone.svg" width="96" alt="Ícone do AuraDeck">
+<img src="docs/images/icon.svg" width="96" alt="AuraDeck icon">
 
 # AuraDeck
 
-**As luzes ASUS Aura do seu PC, nos dials e teclas do Stream Deck.**
+**Your ASUS Aura Sync lighting, on Stream Deck.** · [Português](README.pt-BR.md)
 
-Gire para escolher a cor, veja a prévia na tela e clique para aplicar. Placa-mãe, fitas e fans ARGB, placa de vídeo e memória RAM mudam juntas, em um só comando.
+Turn a dial to choose a color, preview it on the touch strip and press to apply. Your motherboard, ARGB strips and fans, graphics card and memory change together, in a single command.
 
-| Teclas e dials | Só dials |
-| :---: | :---: |
-| <img src="docs/images/teclas-e-dials.png" width="400" alt="Teclas com cores favoritas e quatro dials do AuraDeck no Stream Deck +"> | <img src="docs/images/dials.png" width="400" alt="Dials de matiz, saturação, brilho e favoritos no Stream Deck +"> |
+![Keys and touch strip drawn by AuraDeck](marketplace/thumbnail.png)
 
-## Funcionalidades
+## Features
 
 ### Dials
 
-| Dial | Girar | Clicar |
+| Dial | Turn | Press |
 | --- | --- | --- |
-| **Matiz** | Percorre as cores | Aplica a cor |
-| **Saturação** | Do branco à cor pura | Aplica a cor |
-| **Brilho** | Do apagado ao máximo | Aplica a cor |
-| **Favoritos** | Percorre as cores salvas | Aplica o favorito |
+| **Hue** | Goes through the colors | Applies the color |
+| **Saturation** | From white to the pure color | Applies the color |
+| **Brightness** | From off to full brightness | Applies the color |
+| **Favorites** | Goes through the saved colors | Applies the favorite |
 
-- **Prévia antes de aplicar:** as luzes só mudam quando você clica. Enquanto a cor espera, a tela mostra `CLIQUE`.
-- **Aplicar ao girar:** opção no painel dos dials para mudar as luzes em tempo real.
-- **Passo ajustável:** de 1 a 50 por giro, em cada dial.
+- **Preview first:** the lights only change when you press. While a color waits, the dial shows `PRESS`.
+- **Apply while turning:** an option in the dial settings to change the lights in real time.
+- **Step size:** from 1 to 50 per tick, on each dial.
 
-### Teclas
+### Keys
 
-| Tecla | O que faz |
+| Key | What it does |
 | --- | --- |
-| **Cor fixa** | Aplica a cor escolhida no painel. Use quantas quiser, com nome opcional. |
-| **Aplicar favorito** | Aplica sempre o mesmo favorito ou o que estiver selecionado no dial. |
-| **Salvar favorito** | Guarda a cor que está nos dials. No painel, você dá nome e exclui favoritos. |
+| **Fixed Color** | Applies the color chosen in its settings. Use as many as you like. |
+| **Apply Favorite** | Applies one favorite, or the one selected on the Favorites dial. |
+| **Save Favorite** | Saves the color shown on the dials. Name and delete favorites in its settings. |
 
-- **A tecla mostra a cor** que vai aplicar, e uma borda indica a que está nas luzes.
-- **Até 24 favoritos.** Vermelho, verde, azul, ciano e rosa já vêm prontos.
+Each key shows the color it applies, and a border marks the one on your devices. You can keep up to 24 favorites.
 
-### Conexão automática
+### Automatic connection
 
-Não há botão de conectar: a primeira cor aplicada já faz isso. Depois, o AuraDeck conecta sozinho ao abrir o Stream Deck e volta com a última cor.
+There is no connect button: applying the first color is enough. From then on, AuraDeck connects by itself when Stream Deck opens and brings back the last color.
 
-## Requisitos
+## Requirements
 
-- Windows 10 ou superior
-- [Stream Deck](https://www.elgato.com/downloads) 7.1 ou superior
-- Um **Stream Deck +** para usar os dials; em modelos sem dials, só as teclas ficam disponíveis
-- [Armoury Crate](https://www.asus.com/supportonly/armoury%20crate/helpdesk_download/) instalado, com o **GameSDK Service** em execução
-- Componentes compatíveis com ASUS Aura Sync
-- [.NET 10 Runtime x64](https://dotnet.microsoft.com/download/dotnet/10.0), recomendado: permite perceber quando o serviço da ASUS para ou reinicia. As cores funcionam sem ele.
+- Windows 10 or later
+- [Stream Deck](https://www.elgato.com/downloads) 7.1 or later, and a **Stream Deck +** to use the dials
+- [Armoury Crate](https://www.asus.com/supportonly/armoury%20crate/helpdesk_download/), with its **GameSDK Service** running
+- Components compatible with ASUS Aura Sync
+- [.NET 10 Runtime x64](https://dotnet.microsoft.com/download/dotnet/10.0), recommended: it lets AuraDeck notice when the ASUS service stops. Colors work without it.
 
-## Instalação
+## Installation
 
-1. Instale o Armoury Crate e confirme que ele controla as luzes do PC.
-2. Baixe o arquivo `AuraDeck-<versão>.streamDeckPlugin` da [versão mais recente](https://github.com/paulocafee/auradeck/releases/latest), dê dois cliques nele e confirme no Stream Deck.
-3. Na lista de ações, abra a categoria **AuraDeck** e arraste os controles para o seu perfil.
-4. Clique em um dial ou aperte uma tecla de cor. A primeira conexão pode levar até 30 segundos.
+1. Install Armoury Crate and check that it controls the lights of your PC.
+2. Download `AuraDeck-<version>.streamDeckPlugin` from the [latest release](https://github.com/paulocafee/auradeck/releases/latest), double-click it and confirm in Stream Deck.
+3. Open the **AuraDeck** category in the actions list and drag the actions to your profile.
+4. Press a dial or a color key. The first connection can take up to 30 seconds.
 
-Para atualizar, baixe e abra o arquivo da versão nova. Favoritos e opções são mantidos.
+> **Before the first use:** AuraDeck replaces the current Armoury Crate effect. To go back, apply the effect again in Armoury Crate.
 
-> **Antes do primeiro uso:** a cor do AuraDeck substitui o efeito atual do Armoury Crate. Para voltar a ele, reaplique o efeito no Armoury Crate.
+**Coming from version 1.0.0 or earlier?** Uninstall it in Stream Deck first, then add the actions to your profile again: their identifiers changed in 1.1.0. Favorites and options are kept.
 
-## Solução de problemas
+## Troubleshooting
 
-| Na tela | O que fazer |
+| On screen | What to do |
 | --- | --- |
-| `CONECTANDO…` | Aguarde até 30 segundos. |
-| `SERVIÇO PARADO` | Inicie o GameSDK Service, como mostrado abaixo. O AuraDeck reconecta sozinho. |
-| `ERRO ASUS` | O serviço recusou o controle. Tente de novo; se continuar, reinicie o serviço. |
-| `ERRO DE CONEXÃO` ou `SEM RESPOSTA` | Clique de novo no dial ou na tecla. |
+| `CONNECTING…` | Wait up to 30 seconds. |
+| `SERVICE STOPPED` | Start the GameSDK Service, as shown below. AuraDeck reconnects by itself. |
+| `ASUS ERROR` | The service refused control. Try again; if it persists, restart the service. |
+| `CONNECTION ERROR` or `NO RESPONSE` | Press the dial or key again. |
 
-O AuraDeck não inicia nem reinicia serviços do Windows. Para fazer isso, abra o PowerShell **como administrador**:
+AuraDeck never starts or restarts Windows services. To do it, open PowerShell **as administrator**:
 
 ```powershell
 Restart-Service "GameSDK Service"
 ```
 
-**O serviço para com frequência?** É uma falha conhecida do próprio GameSDK Service, que pode fechar sozinho. As luzes ficam como estão, mas não mudam até ele voltar. Você pode pedir ao Windows para religá-lo:
+**Does the service stop often?** The GameSDK Service itself can close unexpectedly. You can ask Windows to restart it:
 
-1. Abra o menu Iniciar, digite `services.msc` e tecle Enter.
-2. Dê dois cliques em **GameSDK Service** e abra a aba **Recuperação**.
-3. Nas três opções de falha, escolha **Reiniciar o serviço** e confirme.
+1. Open the Start menu, type `services.msc` and press Enter.
+2. Double-click **GameSDK Service** and open the **Recovery** tab.
+3. Choose **Restart the Service** for the three failure options and confirm.
 
-Quando o serviço volta, o AuraDeck reconecta sozinho e reaplica a cor.
+**Did one part of the PC keep its color?** Check that it appears under Aura Sync in Armoury Crate. AuraDeck only reaches what the ASUS service controls.
 
-**Uma parte do PC não mudou de cor?** Confira se ela aparece no Aura Sync do Armoury Crate. O AuraDeck só alcança o que o serviço da ASUS controla.
+**Just turned the PC on?** AuraDeck waits about a minute before connecting by itself, while ASUS detects the components.
 
-**Acabou de ligar o PC?** O AuraDeck espera cerca de um minuto antes de conectar sozinho, para a ASUS reconhecer os componentes.
+## Limitations
 
-## Limitações
+- It applies one static color to every component; it does not create effects.
+- It does not control keyboards, mice or other peripherals.
+- It depends on the ASUS GameSDK Service. If the service stops, colors only change again after it restarts.
 
-- Aplica uma cor estática; não cria efeitos nem animações.
-- Todos os componentes recebem a mesma cor.
-- Não controla teclados, mouses e outros periféricos.
-- Depende do GameSDK Service, da ASUS. Se ele parar, as cores só voltam a mudar quando ele for religado.
+## Privacy
 
-## Privacidade
+AuraDeck sends nothing over the internet: it only talks to the ASUS service on your own computer. Everything it stores is in `%LOCALAPPDATA%\AuraDeck`:
 
-O AuraDeck não envia dados pela internet: ele conversa apenas com o serviço da ASUS no próprio computador. Tudo o que ele guarda fica em `%LOCALAPPDATA%\AuraDeck`:
-
-| Arquivo | Conteúdo |
+| File | Content |
 | --- | --- |
-| `settings.json` | Favoritos, cor e opções |
-| `current-color.json` | Última cor aplicada, para outros programas lerem se quiserem |
-| `logs\auradeck.log` | Registro de funcionamento, útil para investigar erros |
+| `settings.json` | Favorites, color and options |
+| `current-color.json` | Last applied color, for other programs to read if they want |
+| `logs\auradeck.log` | Activity log, useful to investigate problems |
 
-## Para desenvolvedores
+## Development
 
-Requer Node.js 24 e .NET SDK 10.
+Requires Node.js 24 and the .NET SDK 10.
 
 ```powershell
 npm install
 npm run package
 ```
 
-O instalador é criado em `dist\AuraDeck-<versão>.streamDeckPlugin`.
+The installer is created at `dist\AuraDeck-<version>.streamDeckPlugin`.
 
-| Comando | Uso |
+| Command | Use |
 | --- | --- |
-| `npm run watch` | Recompila e reinicia o plugin a cada alteração |
-| `npm test` e `npm run test:bridge` | Testes automatizados; não alteram as luzes |
-| `npm run typecheck` e `npm run lint` | Verificação do código |
-| `npm run validate` | Validação do plugin pela ferramenta da Elgato |
+| `npm run watch` | Rebuilds and restarts the plugin on every change |
+| `npm test` and `npm run test:bridge` | Automated tests; they never change the lights |
+| `npm run typecheck` and `npm run lint` | Code checks |
+| `npm run validate` | Elgato's plugin validation |
 
-Para testar sem hardware ASUS, abra o Stream Deck com a variável de ambiente `AURADECK_PROVIDER=simulation`.
-
-### Publicar uma versão
-
-1. Atualize a versão em `package.json`, `package-lock.json`, `manifest.json` e `AuraDeck.AsusBridge.csproj`, e descreva as mudanças no [CHANGELOG](CHANGELOG.md).
-2. Rode os testes e `npm run package`, e envie o commit para a branch `main`.
-3. No GitHub, abra **Releases → Draft a new release** e crie a tag da versão, como `v1.0.0`.
-4. Escreva o título e as novidades, e anexe `dist\AuraDeck-<versão>.streamDeckPlugin`.
-5. Clique em **Publish release**.
+To try it without ASUS hardware, open Stream Deck with the environment variable `AURADECK_PROVIDER=simulation`. Changes are listed in the [changelog](CHANGELOG.md).
 
 ---
 
-As cores são enviadas pela API oficial [ASUS Aura Ready Game SDK](https://www.asus.com/microsite/aurareadygamesdk/game_sdk_restful.html). O AuraDeck é um projeto independente, sem vínculo com a ASUS ou a Elgato. ASUS, Aura Sync, Armoury Crate, Elgato e Stream Deck são marcas de seus respectivos donos.
+Colors are sent through the official [ASUS Aura Ready Game SDK](https://www.asus.com/microsite/aurareadygamesdk/game_sdk_restful.html). AuraDeck is an independent project, not affiliated with ASUS or Elgato. ASUS, Aura Sync, Armoury Crate, Elgato and Stream Deck are trademarks of their respective owners.

@@ -1,19 +1,20 @@
 /* Panel shared by every action. Values are only inserted as text. */
 const byId = (id) => document.getElementById(id);
-const HUE = "com.auradeck.plugin.test-encoder";
+const HUE = "com.paulocafee.auradeck.hue";
 const DIAL = ["liveSection", "stepSection"];
 const SECTIONS = {
-	"com.auradeck.plugin.color": ["colorSection"],
-	"com.auradeck.plugin.test-keypad": ["favoriteSection"],
-	"com.auradeck.plugin.save-favorite": ["saveSection"],
-	"com.auradeck.plugin.favorites": ["liveSection"],
-	"com.auradeck.plugin.saturation": DIAL,
-	"com.auradeck.plugin.brightness": DIAL,
+	"com.paulocafee.auradeck.color": ["colorSection"],
+	"com.paulocafee.auradeck.apply-favorite": ["favoriteSection"],
+	"com.paulocafee.auradeck.save-favorite": ["saveSection"],
+	"com.paulocafee.auradeck.favorites": ["liveSection"],
+	"com.paulocafee.auradeck.saturation": DIAL,
+	"com.paulocafee.auradeck.brightness": DIAL,
 	[HUE]: DIAL,
 };
 const PALETTE = ["#FF0000", "#FF6400", "#FFD000", "#00FF00", "#00FFFF", "#0000FF", "#8000FF", "#FF0080", "#FFFFFF"];
 const MAX_STEP = 50;
 const THUMB = 15;
+const HELP_URL = "https://github.com/paulocafee/auradeck#readme";
 const isHex = (value) => /^#[0-9a-f]{6}$/i.test(value ?? "");
 
 function addButton(parent, text, onClick) {
@@ -55,6 +56,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 		byId("hex").value = hex.toUpperCase();
 	};
 	const pickColor = (hex) => {
+		byId("hexError").hidden = isHex(hex);
 		if (isHex(hex)) save({ color: hex.toUpperCase() });
 		showColor(settings.color ?? PALETTE[0]);
 	};
@@ -85,6 +87,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 	byId("step").addEventListener("change", () => save({ step: Number(byId("step").value) }));
 	byId("favorite").addEventListener("change", () => save({ favorite: byId("favorite").value }));
 	byId("live").addEventListener("change", () => command({ command: "setLive", enabled: byId("live").checked }));
+	byId("help").addEventListener("click", () => emit("openUrl", { url: HELP_URL }));
 	byId("remove").addEventListener("click", () => {
 		if (byId("saved").value) command({ command: "removeFavorite", hex: byId("saved").value });
 	});
@@ -101,7 +104,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 		const items = payload.favorites.map(({ hex, name: label }) => ({ hex, label: label === hex ? hex : `${label} (${hex})` }));
 		fill(byId("saved"), items, "");
 		const chosen = settings.favorite ?? "";
-		const missing = chosen && !items.some(({ hex }) => hex === chosen) ? [{ hex: chosen, label: `${chosen} (excluído)` }] : [];
-		fill(byId("favorite"), [{ hex: "", label: "O que estiver selecionado no dial" }, ...items, ...missing], chosen);
+		const missing = chosen && !items.some(({ hex }) => hex === chosen) ? [{ hex: chosen, label: `${chosen} (deleted)` }] : [];
+		fill(byId("favorite"), [{ hex: "", label: "Selected on the Favorites dial" }, ...items, ...missing], chosen);
 	});
 };
