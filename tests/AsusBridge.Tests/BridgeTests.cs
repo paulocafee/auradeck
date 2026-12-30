@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -9,27 +8,7 @@ namespace AsusBridge.Tests;
 
 public sealed class BridgeTests
 {
-    private static BridgeService Service(bool sdkInstalled = true, string serviceState = "running") =>
-        Fakes.Service(new FakeEnvironment(sdkInstalled, serviceState));
-
-    [Theory]
-    [InlineData(false, "running", "sdkUnavailable")]
-    [InlineData(true, "stopped", "serviceUnavailable")]
-    [InlineData(true, "notInstalled", "serviceUnavailable")]
-    [InlineData(true, "running", "blocked")]
-    public void DiscoveryNeverReportsDevices(bool sdkInstalled, string serviceState, string expected)
-    {
-        var service = Service(sdkInstalled, serviceState);
-
-        var result = Json(service.Handle("""{"id":"1","method":"discoverDevices"}""")).GetProperty("result");
-        var status = Json(service.Handle("""{"id":"2","method":"getStatus"}""")).GetProperty("result");
-
-        Assert.Equal(expected, result.GetProperty("state").GetString());
-        Assert.Equal(0, result.GetProperty("devices").GetArrayLength());
-        Assert.False(status.GetProperty("controlAcquired").GetBoolean());
-        Assert.Equal("notActivated", status.GetProperty("com").GetString());
-        Assert.False(status.TryGetProperty("deviceCount", out _));
-    }
+    private static BridgeService Service() => new(new FakeEnvironment());
 
     [Theory]
     [InlineData("not json", "invalidRequest")]
@@ -37,6 +16,7 @@ public sealed class BridgeTests
     [InlineData("""{"id":1,"method":"getStatus"}""", "invalidRequest")]
     [InlineData("""{"id":"1","method":"switchMode"}""", "unknownMethod")]
     [InlineData("""{"id":"1","method":"apply"}""", "unknownMethod")]
+    [InlineData("""{"id":"1","method":"diagnosticEnumerate"}""", "unknownMethod")]
     public void RejectsUnsupportedRequests(string line, string code)
     {
         var response = Json(Service().Handle(line));
@@ -46,28 +26,32 @@ public sealed class BridgeTests
     }
 
     [Fact]
-    public void RealInspectionDoesNotLoadTheAuraLibrary()
+    public void StatusReportsServiceStateAndProcess()
     {
-        var service = Fakes.Service(new WindowsAsusEnvironment());
+        var services = Json(Service().Handle("""{"id":"1","method":"getStatus"}""")).GetProperty("result").GetProperty("services");
 
-        Assert.True(Json(service.Handle("""{"id":"1","method":"getStatus"}""")).GetProperty("ok").GetBoolean());
-        service.Handle("""{"id":"2","method":"discoverDevices"}""");
-
-        using var process = Process.GetCurrentProcess();
-        Assert.DoesNotContain(
-            process.Modules.Cast<ProcessModule>(),
-            module => module.ModuleName.StartsWith("AuraSdk", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("running", services[0].GetProperty("state").GetString());
+        Assert.Equal(42, services[0].GetProperty("pid").GetInt32());
+        Assert.False(services[1].TryGetProperty("pid", out _));
     }
 
     [Fact]
-    public void StatusIncludesTheGameSdkServiceWithoutAcquiringControl()
+    public void QueryFailureIsReportedAsAnError()
     {
-        var status = Json(Service().Handle("""{"id":"1","method":"getStatus"}""")).GetProperty("result");
+        var response = Json(new BridgeService(new FakeEnvironment(failing: true)).Handle("""{"id":"1","method":"getStatus"}"""));
 
-        Assert.False(status.GetProperty("controlAcquired").GetBoolean());
-        Assert.Contains(status.GetProperty("services").EnumerateArray(),
-            item => item.GetProperty("name").GetString() == "GameSDK Service"
-                && item.GetProperty("state").GetString() == "running");
+        Assert.Equal("internalError", response.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public void QueriesRealWindowsServicesWithoutElevation()
+    {
+        // RpcSs always runs on Windows; the second name does not exist.
+        var running = WindowsAsusEnvironment.Query("RpcSs");
+
+        Assert.Equal("running", running.State);
+        Assert.True(running.Pid > 0);
+        Assert.Equal("notInstalled", WindowsAsusEnvironment.Query("AuraDeck.Missing").State);
     }
 
     [Fact]
@@ -96,12 +80,12 @@ public sealed class BridgeTests
             using var reader = new StreamReader(pipe);
             await using var writer = new StreamWriter(pipe) { AutoFlush = true, NewLine = "\n" };
 
-            foreach (var method in new[] { "getStatus", "discoverDevices", "getCapabilities" })
+            foreach (var id in new[] { "a", "b" })
             {
-                await writer.WriteLineAsync($$"""{"id":"{{method}}","method":"{{method}}"}""");
+                await writer.WriteLineAsync($$"""{"id":"{{id}}","method":"getStatus"}""");
                 using var response = JsonDocument.Parse((await reader.ReadLineAsync(host.Token))!);
 
-                Assert.Equal(method, response.RootElement.GetProperty("id").GetString());
+                Assert.Equal(id, response.RootElement.GetProperty("id").GetString());
                 Assert.True(response.RootElement.GetProperty("ok").GetBoolean());
             }
         }

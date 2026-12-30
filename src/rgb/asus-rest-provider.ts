@@ -1,8 +1,30 @@
-import { rgbToHex, type RgbColor } from "../utils/color.js";
-import type { AsusCategory, RealRgbProvider } from "./rgb-provider.js";
 import { createConnection } from "node:net";
 
+import { rgbToHex, type RgbColor } from "../utils/color.js";
+import type { Acquisition, AsusCategory, RgbProvider } from "./rgb-provider.js";
+
 export const ASUS_REST_URL = "http://127.0.0.1:27339/AuraSDK";
+
+export const DIAGNOSTIC_CATEGORIES: readonly AsusCategory[] = ["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"];
+
+const BASE_CATEGORIES: readonly AsusCategory[] = ["Motherboard", "VGA", "Dram"];
+
+// Acquiring control took between 5 and 30 seconds on the reference machine.
+const TIMEOUTS = { POST: 90_000, PUT: 10_000 };
+
+// https://www.asus.com/microsite/aurareadygamesdk/appendix_c.html
+const RESULT_NAMES: Readonly<Record<string, string>> = {
+	"-1": "RESULT_INVALID",
+	"1": "RESULT_NOT_READY",
+	"2": "RESULT_INSTANCE_FAIL",
+	"3": "RESULT_INVALID_PARAMETER",
+	"4": "RESULT_EXCEPTION",
+	"5": "RESULT_NOT_INIT",
+	"6": "RESULT_NO_DEVICE",
+	"10": "RESULT_INVALID_TYPE",
+	"13": "RESULT_CATEGORY_REDEFINED",
+	"15": "RESULT_NOT_SDK_CATEGORY",
+};
 
 /**
  * Checks only whether a TCP listener exists; does not initialize the SDK.
@@ -25,31 +47,25 @@ export function probeAsusRest(url = ASUS_REST_URL): Promise<boolean> {
 }
 
 /**
- * The normal color command stays unchanged; the strip category is diagnostic-only.
+ * The service answered with a documented result other than zero.
  */
-export const ASUS_CATEGORIES = [
-	{ id: "Motherboard", label: "Placa-mãe", validation: "LEDs onboard validados pela API manual; fans não responderam no plugin" },
-	{ id: "VGA", label: "Placa de vídeo", validation: "GPU validada visualmente no plugin 0.2.1" },
-	{ id: "Dram", label: "Memória RAM", validation: "RAM validada visualmente no plugin 0.2.1" },
-] as const;
-
-export const DIAGNOSTIC_CATEGORIES: readonly AsusCategory[] = ["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"];
-
-// Acquiring control took about 30 seconds on the reference machine.
-const TIMEOUTS = { POST: 90_000, PUT: 10_000 };
-
 export class AsusRestError extends Error {
-	public readonly kind = "asus";
-	public constructor(public readonly resultCode: string, message: string) {
-		super(message);
+	public constructor(
+		public readonly resultCode: string,
+		message: string,
+		options?: ErrorOptions,
+	) {
+		super(message, options);
 	}
 }
 
+/**
+ * The request did not produce a valid ASUS result.
+ */
 export class AsusRequestError extends Error {
 	public constructor(
-		public readonly kind: "http" | "invalid" | "timeout" | "transport",
+		public readonly kind: "http" | "invalid" | "refused" | "timeout" | "transport",
 		message: string,
-		public readonly refusedBeforeConnect = false,
 		options?: ErrorOptions,
 	) {
 		super(message, options);
@@ -58,15 +74,15 @@ export class AsusRequestError extends Error {
 
 /**
  * Real lighting control through the documented ASUS Aura Ready Game SDK REST API.
+ * DELETE is deliberately absent: it crashed the GameSDK Service.
  */
-export class AsusRestProvider implements RealRgbProvider {
-	public acquisitionId: string | undefined;
-	public acquisitionMs: number | undefined;
-	public acquisitionStartedAt: number | undefined;
+export class AsusRestProvider implements RgbProvider {
+	/**
+	 * Adds the ARGB header category to the normal command. Off until the user validates it.
+	 */
+	public includeHeaders = false;
 	public lastResponse = "nenhuma";
 	public readonly simulated = false;
-	private attempts = 0;
-	private color: RgbColor = { red: 0, green: 0, blue: 0 };
 
 	public constructor(
 		private readonly url = ASUS_REST_URL,
@@ -74,20 +90,35 @@ export class AsusRestProvider implements RealRgbProvider {
 		private readonly log: (message: string) => void = () => {},
 	) {}
 
-	public async connect(): Promise<void> {
-		const started = Date.now();
-		this.acquisitionMs = undefined;
-		this.acquisitionStartedAt = started;
-		this.acquisitionId = `${process.pid}-${++this.attempts}`;
-		try {
-			await this.send("POST", "", { category: "SDK" }, this.acquisitionId);
-		} finally {
-			this.acquisitionMs = Date.now() - started;
-		}
+	public get categories(): readonly AsusCategory[] {
+		return this.includeHeaders ? [...BASE_CATEGORIES, "Motherboard_LED_Strip"] : BASE_CATEGORIES;
 	}
 
-	public async getColor(): Promise<RgbColor> {
-		return { ...this.color };
+	/**
+	 * Code 13 is never taken as success. The service keeps its session when the plugin restarts, so
+	 * the plugin asks it for a color: only a zero result proves that the open session is usable.
+	 * @param color Color used by the verification.
+	 * @returns How control was obtained.
+	 */
+	public async connect(color: RgbColor): Promise<Acquisition> {
+		try {
+			await this.send("POST", "", { category: "SDK" });
+			return "new";
+		} catch (error) {
+			if (!(error instanceof AsusRestError) || error.resultCode !== "13") {
+				throw error;
+			}
+			this.log("Código 13: o serviço já tem uma categoria aberta; verificando a sessão com um PUT");
+			try {
+				await this.setColor(color);
+			} catch (verification) {
+				if (!(verification instanceof AsusRestError)) {
+					throw verification;
+				}
+				throw new AsusRestError("13", `${error.message} A sessão aberta não aceita cores (${verification.message}) Reinicie o GameSDK Service e conecte de novo.`, { cause: verification });
+			}
+			return "resumed";
+		}
 	}
 
 	public async setCategoryColor(category: AsusCategory, color: RgbColor): Promise<void> {
@@ -97,62 +128,73 @@ export class AsusRestProvider implements RealRgbProvider {
 		await this.sendColors([category], color);
 	}
 
-	public async setColor(color: RgbColor): Promise<RgbColor> {
-		await this.sendColors(ASUS_CATEGORIES.map(({ id }) => id), color);
-		this.color = { ...color };
-		return { ...this.color };
+	public async setColor(color: RgbColor): Promise<void> {
+		await this.sendColors(this.categories, color);
 	}
 
-	private async send(method: keyof typeof TIMEOUTS, path: string, body?: object, attemptId?: string): Promise<void> {
-		const started = Date.now();
-		const requestBody = body ? JSON.stringify(body) : undefined;
-		this.log(`${method} ${this.url}${path}: iniciando${attemptId ? ` tentativa=${attemptId} horário=${new Date(started).toISOString()} body=${requestBody}` : ""}`);
-		this.lastResponse = `${method}: aguardando`;
+	private async exchange(method: keyof typeof TIMEOUTS, path: string, body: string): Promise<{ code: string; status: number }> {
 		let response: Response;
 		let raw: string;
 		try {
 			response = await fetch(`${this.url}${path}`, {
 				method,
-				body: requestBody ?? null,
+				body,
 				headers: { "Content-Type": "application/json" },
 				signal: AbortSignal.timeout(this.timeouts[method]),
 			});
 			raw = await response.text();
 		} catch (error) {
-			const cause = error instanceof Error ? error.message : String(error);
-			const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-			const causeError = error instanceof Error ? error.cause : undefined;
-			const refused = !timeout && typeof causeError === "object" && causeError !== null && "code" in causeError && causeError.code === "ECONNREFUSED";
-			const kind = timeout ? "timeout" : "transporte";
-			this.lastResponse = `${method}: ${kind} (${cause})`;
-			this.log(`${method}: ${kind} após ${Date.now() - started} ms${attemptId ? ` tentativa=${attemptId}` : ""}: ${cause}`);
-			throw new AsusRequestError(timeout ? "timeout" : "transport", `GameSDK Service não respondeu (${method}, ${kind}: ${cause}).`, refused, { cause: error });
+			const { cause, message, name } = error as Error;
+			if (name === "TimeoutError" || name === "AbortError") {
+				throw new AsusRequestError("timeout", `O GameSDK Service não respondeu em ${this.timeouts[method] / 1000} s (${method}).`, { cause: error });
+			}
+			const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : message;
+			throw code === "ECONNREFUSED"
+				? new AsusRequestError("refused", `O GameSDK Service não está aceitando conexões (${method}).`, { cause: error })
+				: new AsusRequestError("transport", `A conexão com o GameSDK Service caiu (${method}: ${code}).`, { cause: error });
 		}
 
-		this.log(`${method}: HTTP ${response.status}, ${Date.now() - started} ms${attemptId ? ` tentativa=${attemptId} resposta=${JSON.stringify(raw)}` : ""}`);
 		if (!response.ok) {
-			this.lastResponse = `${method}: HTTP ${response.status}`;
-			throw new AsusRequestError("http", `GameSDK Service retornou HTTP ${response.status} (${method}).`);
+			throw new AsusRequestError("http", `O GameSDK Service retornou HTTP ${response.status} (${method}).`);
 		}
 		let result: unknown;
 		try {
 			const parsed: unknown = JSON.parse(raw);
 			result = typeof parsed === "object" && parsed !== null && "result" in parsed ? parsed.result : undefined;
-		} catch (error) {
-			this.lastResponse = `${method}: resposta JSON inválida`;
-			throw new AsusRequestError("invalid", `Resposta JSON inválida do GameSDK Service (${method}).`, false, { cause: error });
+		} catch {
+			result = undefined;
+		}
+		const code = String(result);
+		if (!/^-?\d+$/.test(code)) {
+			throw new AsusRequestError("invalid", `Resposta inválida do GameSDK Service (${method}).`);
+		}
+		return { code, status: response.status };
+	}
+
+	private async send(method: keyof typeof TIMEOUTS, path: string, payload: object): Promise<void> {
+		const started = Date.now();
+		const body = JSON.stringify(payload);
+		const report = (outcome: string): void => {
+			this.lastResponse = `${method}: ${outcome}`;
+			this.log(`${method} ${this.url}${path} body=${body} -> ${outcome}, ${Date.now() - started} ms`);
+		};
+		if (method === "POST") {
+			this.lastResponse = "POST: aguardando";
+			this.log(`POST ${this.url}${path} body=${body}: iniciando`);
 		}
 
-		const code = typeof result === "number" || (typeof result === "string" && /^-?\d+$/.test(result)) ? String(result) : "inválido";
-		if (code === "inválido") {
-			this.lastResponse = `${method}: resultado inválido`;
-			throw new AsusRequestError("invalid", `Resultado ASUS inválido (${method}).`);
-		}
-		this.lastResponse = `${method}: result ${code}`;
-		this.log(`${method}: result ${code} (${code === "0" ? "aceito" : "recusado"}), ${Date.now() - started} ms${attemptId ? ` tentativa=${attemptId}` : ""}`);
-		if (code !== "0") {
-			const hint = code === "5" ? " (controle não adquirido; conecte novamente)" : code === "13" ? " (RESULT_CATEGORY_REDEFINED)" : "";
-			throw new AsusRestError(code, `GameSDK Service recusou ${method}: código ${code}${hint}.`);
+		try {
+			const { code, status } = await this.exchange(method, path, body);
+			const name = RESULT_NAMES[code] ? ` ${RESULT_NAMES[code]}` : "";
+			report(`HTTP ${status}, result ${code}${name}`);
+			if (code !== "0") {
+				throw new AsusRestError(code, `O GameSDK Service recusou ${method}: código ${code}${name}.`);
+			}
+		} catch (error) {
+			if (error instanceof AsusRequestError) {
+				report(`${error.kind}: ${error.message}`);
+			}
+			throw error;
 		}
 	}
 
@@ -160,14 +202,8 @@ export class AsusRestProvider implements RealRgbProvider {
 		rgbToHex(color);
 		// The API takes a decimal BGR value.
 		const bgr = String((color.blue << 16) | (color.green << 8) | color.red);
-		try {
-			await this.send("PUT", "/AuraDevice", {
-				data: categories.map((device) => ({ device, range: "all", color: bgr, apply: "true" })),
-			});
-			this.log(`Categorias ${categories.join(", ")}: lote aceito; resultado individual desconhecido.`);
-		} catch (error) {
-			this.log(`Categorias ${categories.join(", ")}: lote falhou; resultado individual desconhecido.`);
-			throw error;
-		}
+		await this.send("PUT", "/AuraDevice", {
+			data: categories.map((device) => ({ device, range: "all", color: bgr, apply: "true" })),
+		});
 	}
 }

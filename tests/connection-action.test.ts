@@ -10,9 +10,19 @@ vi.mock("@elgato/streamdeck", () => ({
 
 import { ConnectionAction } from "../src/actions/connection-action.js";
 import { RgbController } from "../src/controllers/rgb-controller.js";
-import { SimulatedRgbProvider } from "../src/rgb/simulated-rgb-provider.js";
-import type { RealRgbProvider } from "../src/rgb/rgb-provider.js";
-import type { AsusRestProvider } from "../src/rgb/asus-rest-provider.js";
+import { AsusRequestError, type AsusRestProvider } from "../src/rgb/asus-rest-provider.js";
+import type { RgbProvider } from "../src/rgb/rgb-provider.js";
+
+type Key = Record<"isKey" | "setTitle" | "showAlert" | "showOk", ReturnType<typeof vi.fn>>;
+
+function setup(connect: RgbProvider["connect"]): { key: Key; press: () => Promise<void>; rgb: RgbController; setColor: ReturnType<typeof vi.fn> } {
+	const setColor = vi.fn(async () => {});
+	const rgb = new RgbController({ simulated: false, connect, setCategoryColor: async (): Promise<void> => {}, setColor }, { minIntervalMs: 0 });
+	const action = new ConnectionAction(rgb, {} as AsusRestProvider, { status: vi.fn() }, { update: vi.fn() });
+	const key = { isKey: vi.fn(() => true), setTitle: vi.fn(async () => {}), showAlert: vi.fn(async () => {}), showOk: vi.fn(async () => {}) };
+	(action.actions as unknown[]).push(key);
+	return { key, press: (): Promise<void> => action.onKeyDown({ action: key } as never), rgb, setColor };
+}
 
 describe("connection key", () => {
 	afterEach(() => {
@@ -20,49 +30,45 @@ describe("connection key", () => {
 	});
 
 	it("requires two touches and sends the current color only after acquisition", async () => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
-		let resolveConnect!: () => void;
-		const connect = vi.fn(() => new Promise<void>((resolve) => { resolveConnect = resolve; }));
-		const setColor = vi.fn(async (color) => color);
-		const real: RealRgbProvider = {
-			simulated: false, connect, setColor,
-			getColor: async () => ({ red: 0, green: 0, blue: 0 }),
-			setCategoryColor: async () => {},
-		};
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
+		let acquired!: () => void;
+		const connect = vi.fn(() => new Promise<"new">((resolve) => { acquired = (): void => resolve("new"); }));
+		const { key, press, rgb, setColor } = setup(connect);
 		await rgb.applyRgb({ red: 255, green: 100, blue: 0 });
-		const action = new ConnectionAction(rgb, {} as AsusRestProvider);
-		const key = { setTitle: vi.fn(async () => {}), showOk: vi.fn(async () => {}), showAlert: vi.fn(async () => {}) };
-		const event = { action: key } as Parameters<ConnectionAction["onKeyDown"]>[0];
 
-		await action.onKeyDown(event);
+		await press();
 		expect(connect).not.toHaveBeenCalled();
-		const second = action.onKeyDown(event);
-		expect(connect).toHaveBeenCalledTimes(1);
+		const second = press();
+		await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(1));
 		expect(rgb.snapshot.state).toBe("connecting");
 		expect(setColor).not.toHaveBeenCalled();
-		await action.onKeyDown(event);
-		expect(connect).toHaveBeenCalledTimes(1);
-		resolveConnect();
-		await vi.runAllTimersAsync();
+		await press();
+		acquired();
 		await second;
+		expect(connect).toHaveBeenCalledTimes(1);
 		expect(setColor).toHaveBeenCalledWith({ red: 255, green: 100, blue: 0 });
-		expect(rgb.snapshot).toMatchObject({ state: "real", simulated: false, accepted: true });
 		expect(key.showOk).toHaveBeenCalledOnce();
+		expect(key.setTitle).toHaveBeenLastCalledWith("ASUS\nACEITO");
 	});
 
 	it("does not acquire when the second touch is outside the confirmation window", async () => {
 		vi.useFakeTimers();
-		vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
-		const rgb = new RgbController(new SimulatedRgbProvider());
-		const connect = vi.spyOn(rgb, "connect");
-		const action = new ConnectionAction(rgb, {} as AsusRestProvider);
-		const key = { setTitle: vi.fn(async () => {}), showOk: vi.fn(async () => {}), showAlert: vi.fn(async () => {}) };
-		const event = { action: key } as Parameters<ConnectionAction["onKeyDown"]>[0];
-		await action.onKeyDown(event);
+		const connect = vi.fn(async () => "new" as const);
+		const { press } = setup(connect);
+		await press();
 		await vi.advanceTimersByTimeAsync(5001);
-		await action.onKeyDown(event);
+		await press();
 		expect(connect).not.toHaveBeenCalled();
+	});
+
+	it("alerts once per failure and accepts a new attempt", async () => {
+		const connect = vi.fn(async () => "new" as const).mockRejectedValueOnce(new AsusRequestError("refused", "parado"));
+		const { key, press, rgb } = setup(connect);
+		await press();
+		await press();
+		await vi.waitFor(() => expect(key.setTitle).toHaveBeenLastCalledWith("ASUS\nSERV. OFF"));
+		expect(key.showAlert).toHaveBeenCalledOnce();
+		await press();
+		await press();
+		expect(rgb.snapshot.state).toBe("connected");
 	});
 });

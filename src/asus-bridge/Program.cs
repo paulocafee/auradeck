@@ -15,11 +15,7 @@ if (int.TryParse(Option("--parent-pid"), out var parentId))
     _ = StopWithParentAsync(parentId);
 }
 
-var environment = new WindowsAsusEnvironment();
-var reports = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AuraDeck", "diagnostics");
-var diagnostic = new DiagnosticRunner(environment, new ComAuraSessionFactory(), reports);
-var server = new PipeServer(pipeName, new BridgeService(environment, diagnostic), TimeSpan.FromSeconds(5));
+var server = new PipeServer(pipeName, new BridgeService(new WindowsAsusEnvironment()), TimeSpan.FromSeconds(5));
 
 try
 {

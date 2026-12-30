@@ -6,80 +6,86 @@ import streamDeck, {
 	type WillAppearEvent,
 } from "@elgato/streamdeck";
 
-import { requestBridge } from "../controllers/asus-bridge-client.js";
+import type { BridgeMonitor } from "../controllers/bridge-monitor.js";
 import { CategoryDiagnostic } from "../controllers/category-diagnostic.js";
-import type { RgbController } from "../controllers/rgb-controller.js";
-import { ASUS_CATEGORIES, probeAsusRest, type AsusRestProvider } from "../rgb/asus-rest-provider.js";
-import { STATE_LABELS } from "./color-dial-actions.js";
+import type { ConnectionState, RgbController } from "../controllers/rgb-controller.js";
+import type { SettingsStore } from "../controllers/settings-store.js";
+import { probeAsusRest, type AsusRestProvider } from "../rgb/asus-rest-provider.js";
+import { describeState } from "./color-dial-actions.js";
 
 type JsonValue = Parameters<typeof streamDeck.ui.sendToPropertyInspector>[0];
+type Command = { category?: unknown; color?: unknown; command?: string; enabled?: unknown; token?: unknown };
 
 const UUID = "com.auradeck.plugin.connection";
 const CONFIRM_MS = 5000;
+const FAILURES: readonly ConnectionState[] = ["acquisitionError", "communicationError", "serviceUnavailable", "unknown"];
+
+const logError = (error: unknown): void => void streamDeck.logger.error(String(error));
 
 /**
- * Acquires real control after an explicit second press. Release is disabled.
+ * Acquires real control after an explicit second press. Release is not offered: it crashed the service.
  */
 @action({ UUID })
 export class ConnectionAction extends SingletonAction {
 	private armedUntil = 0;
 	private readonly categoryDiagnostic: CategoryDiagnostic;
+	private lastState: ConnectionState;
 	private statusTimer: ReturnType<typeof setTimeout> | undefined;
 
 	public constructor(
 		private readonly rgb: RgbController,
 		private readonly provider: AsusRestProvider,
+		private readonly bridge: Pick<BridgeMonitor, "status">,
+		private readonly settings: Pick<SettingsStore, "update">,
 	) {
 		super();
 		this.categoryDiagnostic = new CategoryDiagnostic(rgb);
-		rgb.subscribe(() => void this.repaint().catch((error: unknown) => streamDeck.logger.error(String(error))));
+		this.lastState = rgb.snapshot.state;
+		rgb.subscribe(() => void this.onChange().catch(logError));
 	}
 
 	public override async onKeyDown(ev: KeyDownEvent): Promise<void> {
 		const { state } = this.rgb.snapshot;
-		void streamDeck.logger.info(`Conexão ASUS: toque recebido; estado ${state}`);
-		if (state === "connecting" || state === "real") {
+		if (state === "connecting") {
+			return;
+		}
+		if (state === "connected") {
+			await ev.action.showOk();
 			return;
 		}
 
 		if (Date.now() > this.armedUntil) {
-			void streamDeck.logger.info("Conexão ASUS: aguardando segundo toque por 5 s");
 			this.armedUntil = Date.now() + CONFIRM_MS;
 			await ev.action.setTitle("Confirmar\nconectar?");
-			setTimeout(() => void this.repaint().catch((error: unknown) => streamDeck.logger.error(String(error))), CONFIRM_MS);
+			setTimeout(() => void this.repaint().catch(logError), CONFIRM_MS + 1);
 			return;
 		}
 
 		this.armedUntil = 0;
-		void streamDeck.logger.info("Conexão ASUS: segundo toque confirmado; iniciando aquisição REST");
-		try {
-			await this.rgb.connect();
+		// Failures alert once, through the state change.
+		if (await this.rgb.connect()) {
 			await ev.action.showOk();
-		} catch (error) {
-			streamDeck.logger.error(error instanceof Error ? error.message : String(error));
-			await ev.action.showAlert();
 		}
 	}
 
 	public override async onSendToPlugin(ev: SendToPluginEvent<JsonValue, Record<string, never>>): Promise<void> {
-		const payload = ev.payload as { command?: string; category?: unknown; color?: unknown; token?: unknown } | null;
-		if (payload?.command === "refresh") {
-			await this.sendStatus();
-		} else if (payload?.command === "prepareCategory" || payload?.command === "confirmCategory") {
-			try {
-				if (payload.command === "prepareCategory") {
-					const pending = this.categoryDiagnostic.prepare(payload.category, payload.color);
-					await streamDeck.ui.sendToPropertyInspector({ event: "categoryPrepared", ...pending });
-				} else {
-					const result = await this.categoryDiagnostic.confirm(payload.token);
-					void streamDeck.logger.info(`Diagnóstico REST: ${result.time} ${result.category} ${result.color}: ${result.response}`);
-					await streamDeck.ui.sendToPropertyInspector({ event: "categoryResult", ...result });
+		const payload = ev.payload as Command | null;
+		switch (payload?.command) {
+			case "refresh":
+				await this.sendStatus();
+				break;
+			case "includeHeaders":
+				await this.settings.update({ includeHeaders: payload.enabled === true });
+				this.provider.includeHeaders = payload.enabled === true;
+				if (this.rgb.snapshot.state === "connected") {
+					await this.rgb.apply();
 				}
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				void streamDeck.logger.warn(`Diagnóstico REST: ${message}`);
-				await streamDeck.ui.sendToPropertyInspector({ event: "categoryError", message });
-			}
+				await this.sendStatus();
+				break;
+			case "prepareCategory":
+			case "confirmCategory":
+				await this.runCategoryTest(payload);
+				break;
 		}
 	}
 
@@ -89,52 +95,64 @@ export class ConnectionAction extends SingletonAction {
 		}
 	}
 
-	private async repaint(): Promise<void> {
-		if (Date.now() > this.armedUntil) {
+	private async onChange(): Promise<void> {
+		const { state } = this.rgb.snapshot;
+		const failed = state !== this.lastState && FAILURES.includes(state);
+		this.lastState = state;
+		if (failed) {
 			for (const visible of this.actions) {
-				if (visible.isKey()) {
-					await visible.setTitle(this.title());
-				}
+				if (visible.isKey()) await visible.showAlert();
 			}
 		}
-
+		await this.repaint();
 		if (streamDeck.ui.action?.manifestId === UUID) {
 			clearTimeout(this.statusTimer);
-			this.statusTimer = setTimeout(() => {
-				void this.sendStatus().catch((error: unknown) => streamDeck.logger.error(String(error)));
-			}, 500);
+			this.statusTimer = setTimeout(() => void this.sendStatus().catch(logError), 300);
+		}
+	}
+
+	private async repaint(): Promise<void> {
+		if (Date.now() <= this.armedUntil) {
+			return;
+		}
+		for (const visible of this.actions) {
+			if (visible.isKey()) await visible.setTitle(this.title());
+		}
+	}
+
+	private async runCategoryTest(payload: Command): Promise<void> {
+		try {
+			if (payload.command === "prepareCategory") {
+				const pending = this.categoryDiagnostic.prepare(payload.category, payload.color);
+				await streamDeck.ui.sendToPropertyInspector({ event: "categoryPrepared", ...pending });
+			} else {
+				const result = await this.categoryDiagnostic.confirm(payload.token);
+				streamDeck.logger.info(`Teste de categoria: ${result.category} ${result.color}: ${result.response}`);
+				await streamDeck.ui.sendToPropertyInspector({ event: "categoryResult", ...result });
+			}
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			await streamDeck.ui.sendToPropertyInspector({ event: "categoryError", message });
 		}
 	}
 
 	private async sendStatus(): Promise<void> {
-		const [bridgeResult, restResult] = await Promise.allSettled([requestBridge("getStatus"), probeAsusRest()]);
-		const bridge = bridgeResult.status === "fulfilled" ? bridgeResult.value : undefined;
-		if (!bridge && bridgeResult.status === "rejected") {
-			void streamDeck.logger.warn(`Bridge indisponível: ${String(bridgeResult.reason)}`);
-		}
-		const status = {
+		const [bridge, port] = await Promise.all([this.bridge.status().catch(() => undefined), probeAsusRest()]);
+		const service = (name: string): string => bridge?.services.find((item) => item.name === name)?.state ?? "unknown";
+		await streamDeck.ui.sendToPropertyInspector({
 			...this.rgb.snapshot,
-			categories: ASUS_CATEGORIES,
-			bridge: bridge ? "conectado" : "indisponível",
-			lightingService: bridge?.service.state ?? "desconhecido",
-			gameService: bridge?.services?.find((service) => service.name === "GameSDK Service")?.state ?? "desconhecido",
-			rest: restResult.status === "fulfilled" && restResult.value ? "porta acessível (API não verificada)" : "indisponível",
-			acquisitionMs: this.provider.acquisitionMs ?? (this.rgb.snapshot.state === "connecting" && this.provider.acquisitionStartedAt ? Date.now() - this.provider.acquisitionStartedAt : null),
+			bridge: bridge !== undefined,
+			checkedAt: new Date().toISOString(),
+			event: "status",
+			gameService: service("GameSDK Service"),
+			includeHeaders: this.provider.includeHeaders,
 			lastResponse: this.provider.lastResponse,
-			categoryResult: this.categoryDiagnostic.last ?? null,
-		};
-		await streamDeck.ui.sendToPropertyInspector(status as unknown as JsonValue);
-		if (status.state === "connecting" && streamDeck.ui.action?.manifestId === UUID) {
-			clearTimeout(this.statusTimer);
-			this.statusTimer = setTimeout(() => void this.sendStatus().catch((error: unknown) => streamDeck.logger.error(String(error))), 1000);
-		}
+			lightingService: service("LightingService"),
+			port,
+		} as unknown as JsonValue);
 	}
 
 	private title(): string {
-		const { accepted, sending, state } = this.rgb.snapshot;
-		if (state === "real" && !accepted) {
-			return sending ? "ASUS\nENVIANDO" : "ASUS\nADQUIRIDO";
-		}
-		return state === "simulation" ? "ASUS DESC.\nSIMULAÇÃO" : `ASUS\n${STATE_LABELS[state]}`;
+		return `ASUS\n${describeState(this.rgb.snapshot)}`;
 	}
 }

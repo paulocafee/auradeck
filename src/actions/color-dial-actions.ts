@@ -6,17 +6,32 @@ import streamDeck, {
 	type WillAppearEvent,
 } from "@elgato/streamdeck";
 
-import type { ProviderState, RgbController, RgbSnapshot } from "../controllers/rgb-controller.js";
+import type { ConnectionState, RgbController, RgbSnapshot } from "../controllers/rgb-controller.js";
 import type { FavoriteStore } from "../favorites/favorite-store.js";
 import type { HsvColor } from "../utils/color.js";
 import { rgbToHex } from "../utils/color.js";
 
-export const STATE_LABELS: Record<ProviderState, string> = {
+export const STATE_LABELS: Record<ConnectionState, string> = {
+	acquisitionError: "ERRO SDK",
+	communicationError: "ERRO COM.",
+	connected: "ASUS",
 	connecting: "CONECTANDO",
-	error: "FALHA · SIM",
-	real: "ASUS · ACEITO",
-	simulation: "SIM",
+	disconnected: "DESCONECT.",
+	serviceUnavailable: "SERV. OFF",
+	unknown: "INCERTO",
 };
+
+/**
+ * Describes the session without ever presenting a simulation as hardware.
+ * @param snapshot Current state.
+ * @returns Short label.
+ */
+export function describeState(snapshot: RgbSnapshot): string {
+	const { accepted, sending, simulated, state } = snapshot;
+	if (simulated) return "SIMULAÇÃO";
+	if (state !== "connected") return STATE_LABELS[state];
+	return sending ? "ENVIANDO" : accepted ? "ACEITO" : "ADQUIRIDO";
+}
 
 type Feedback = { indicator: number; title: string; value: string };
 
@@ -30,11 +45,20 @@ abstract class SharedDialAction extends SingletonAction {
 	}
 
 	public override async onDialDown(ev: DialDownEvent): Promise<void> {
-		await this.run(ev.action, () => this.press());
+		try {
+			if (!(await this.press())) await ev.action.showAlert();
+		} catch (error) {
+			streamDeck.logger.error(String(error));
+			await ev.action.showAlert();
+		}
 	}
 
+	/**
+	 * Rotation never alerts per tick: a failed command shows once, in the labels and the connection key.
+	 * @param ev Rotation event.
+	 */
 	public override async onDialRotate(ev: DialRotateEvent): Promise<void> {
-		await this.run(ev.action, () => this.rotate(ev.payload.ticks));
+		this.rotate(ev.payload.ticks);
 	}
 
 	public override async onWillAppear(ev: WillAppearEvent): Promise<void> {
@@ -45,9 +69,9 @@ abstract class SharedDialAction extends SingletonAction {
 
 	protected abstract feedback(snapshot: RgbSnapshot): Feedback;
 
-	protected abstract rotate(ticks: number): Promise<unknown>;
+	protected abstract rotate(ticks: number): void;
 
-	protected async press(): Promise<unknown> {
+	protected press(): Promise<boolean> {
 		return this.rgb.apply();
 	}
 
@@ -62,23 +86,14 @@ abstract class SharedDialAction extends SingletonAction {
 	private async paint(dial: DialDownEvent["action"]): Promise<void> {
 		await dial.setFeedback(this.feedback(this.rgb.snapshot));
 	}
-
-	private async run(dial: DialDownEvent["action"], operation: () => Promise<unknown>): Promise<void> {
-		try {
-			await operation();
-		} catch (error) {
-			streamDeck.logger.error(error instanceof Error ? error.message : String(error));
-			await dial.showAlert();
-		}
-	}
 }
 
 abstract class ChannelDialAction extends SharedDialAction {
 	protected abstract readonly channel: keyof HsvColor;
 	protected abstract readonly step: number;
 
-	protected rotate(ticks: number): Promise<RgbSnapshot> {
-		return this.rgb.adjust(this.channel, ticks * this.step);
+	protected rotate(ticks: number): void {
+		void this.rgb.adjust(this.channel, ticks * this.step);
 	}
 }
 
@@ -88,9 +103,10 @@ export class HueDialAction extends ChannelDialAction {
 	protected readonly channel = "hue";
 	protected readonly step = 5;
 
-	protected feedback({ accepted, hsv, sending, state }: RgbSnapshot): Feedback {
+	protected feedback(snapshot: RgbSnapshot): Feedback {
+		const { hsv } = snapshot;
 		return {
-			title: `Matiz · ${state === "real" && !accepted ? (sending ? "ENVIANDO" : "ADQUIRIDO") : STATE_LABELS[state]}`,
+			title: `Matiz · ${describeState(snapshot)}`,
 			value: `${Math.round(hsv.hue) % 360}°`,
 			indicator: (hsv.hue / 360) * 100,
 		};
@@ -143,11 +159,11 @@ export class FavoriteDialAction extends SharedDialAction {
 		};
 	}
 
-	protected override press(): Promise<RgbSnapshot> {
+	protected override press(): Promise<boolean> {
 		return this.rgb.applyRgb(this.favorites.current.color);
 	}
 
-	protected async rotate(ticks: number): Promise<void> {
+	protected rotate(ticks: number): void {
 		this.favorites.move(ticks);
 	}
 }

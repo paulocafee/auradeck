@@ -1,299 +1,257 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RgbController } from "../src/controllers/rgb-controller.js";
+import type { ServiceStatus } from "../src/controllers/asus-bridge-client.js";
 import { CategoryDiagnostic } from "../src/controllers/category-diagnostic.js";
+import { RgbController, type RgbControllerOptions } from "../src/controllers/rgb-controller.js";
 import { AsusRestProvider } from "../src/rgb/asus-rest-provider.js";
-import { SimulatedRgbProvider } from "../src/rgb/simulated-rgb-provider.js";
+
+type Reply = (method: string, response: ServerResponse) => string | undefined;
+const RED = { red: 255, green: 0, blue: 0 };
 
 // Every request goes to a local fake: tests must never reach the ASUS service.
-describe("ASUS REST provider and shared state", () => {
+describe("ASUS session", () => {
 	let server: Server | undefined;
-	const calls: { body: string; method: string | undefined; path: string | undefined }[] = [];
+	const calls: { body: string; method: string; path: string }[] = [];
+	const logs: string[] = [];
 
 	afterEach(async () => {
 		calls.length = 0;
+		logs.length = 0;
+		server?.closeAllConnections();
 		await new Promise((resolve) => (server ? server.close(resolve) : resolve(undefined)));
 		server = undefined;
 	});
 
-	async function serve(result: (method: string) => string = () => "0", delay = 0): Promise<AsusRestProvider> {
+	async function setup(reply: Reply = () => "0", options: RgbControllerOptions = {}, timeouts = { POST: 1000, PUT: 1000 }): Promise<{ provider: AsusRestProvider; rgb: RgbController }> {
 		server = createServer((request, response) => {
 			let body = "";
 			request.on("data", (chunk) => (body += chunk));
 			request.on("end", () => {
-				calls.push({ body, method: request.method, path: request.url });
-				setTimeout(() => response.end(JSON.stringify({ result: result(request.method!) })), delay);
+				calls.push({ body, method: request.method!, path: request.url! });
+				const result = reply(request.method!, response);
+				if (result !== undefined) response.end(JSON.stringify({ result }));
 			});
 		});
 		await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
-		return new AsusRestProvider(`http://127.0.0.1:${(server!.address() as AddressInfo).port}/AuraSDK`);
+		const log = (message: string): void => void logs.push(message);
+		const provider = new AsusRestProvider(`http://127.0.0.1:${(server.address() as AddressInfo).port}/AuraSDK`, timeouts, log);
+		return { provider, rgb: new RgbController(provider, { log, minIntervalMs: 0, servicePollMs: 1, ...options }) };
 	}
 
-	const puts = (): string[] =>
-		calls.filter((call) => call.method === "PUT").map((call) => JSON.parse(call.body).data[0].color as string);
+	const methods = (): string[] => calls.map(({ method }) => method);
+	const devices = (index: number): string[] => JSON.parse(calls[index]!.body).data.map((entry: { device: string }) => entry.device);
+	const colors = (): string[] => calls.filter(({ method }) => method === "PUT").map(({ body }) => JSON.parse(body).data[0].color as string);
 
-	it("sends nothing to the service before the user connects", async () => {
-		const real = await serve();
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-
-		const snapshot = await rgb.applyRgb({ red: 255, green: 100, blue: 0 });
-
-		expect(snapshot).toMatchObject({ hex: "#FF6400", simulated: true, state: "simulation" });
+	it("keeps colors local until the user connects", async () => {
+		const { rgb } = await setup();
+		expect(await rgb.applyRgb(RED)).toBe(false);
+		expect(rgb.snapshot).toMatchObject({ hex: "#FF0000", accepted: false, simulated: false, state: "disconnected" });
 		expect(calls).toEqual([]);
 	});
 
-	it("acquires and applies BGR values to internal categories without release", async () => {
-		const real = await serve();
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
+	it("acquires once and applies BGR values to the normal categories", async () => {
+		const { rgb } = await setup();
 		await rgb.applyRgb({ red: 255, green: 100, blue: 0 });
-
+		expect(await Promise.all([rgb.connect(), rgb.connect()])).toEqual([true, true]);
 		await rgb.connect();
-		expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-			"POST /AuraSDK",
-			"PUT /AuraSDK/AuraDevice",
-		]);
-		expect(JSON.parse(calls[1]!.body).data.map((entry: { device: string }) => entry.device)).toEqual([
-			"Motherboard",
-			"VGA",
-			"Dram",
-		]);
-		expect(puts()).toEqual(["25855"]);
-		expect(rgb.snapshot).toMatchObject({ state: "real", accepted: true });
+		expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual(["POST /AuraSDK", "PUT /AuraSDK/AuraDevice"]);
+		expect(JSON.parse(calls[0]!.body)).toEqual({ category: "SDK" });
+		expect(devices(1)).toEqual(["Motherboard", "VGA", "Dram"]);
+		expect(colors()).toEqual(["25855"]);
+		expect(rgb.snapshot).toMatchObject({ state: "connected", accepted: true, resumed: false });
 	});
 
-	it("collapses fast dial turns into the newest color", async () => {
-		const real = await serve();
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 20);
+	it("adds the header category only when enabled", async () => {
+		const { provider, rgb } = await setup();
+		provider.includeHeaders = true;
 		await rgb.connect();
-		calls.length = 0;
-
-		await Promise.all(Array.from({ length: 20 }, () => rgb.adjust("hue", 5)));
-
-		expect(puts().length).toBeLessThan(5);
-		expect(puts().at(-1)).toBe(String((rgb.snapshot.rgb.blue << 16) | (rgb.snapshot.rgb.green << 8) | rgb.snapshot.rgb.red));
+		expect(devices(1)).toEqual(["Motherboard", "VGA", "Dram", "Motherboard_LED_Strip"]);
 	});
 
-	it("keeps the hue while saturation and brightness reach zero", async () => {
-		const rgb = new RgbController(new SimulatedRgbProvider());
-		await rgb.applyHsv({ hue: 200, saturation: 50, value: 50 });
-
-		await rgb.adjust("saturation", -500);
-		await rgb.adjust("value", -500);
-		await rgb.adjust("saturation", 100);
-		await rgb.adjust("value", 100);
-
-		expect(rgb.snapshot.hsv).toEqual({ hue: 200, saturation: 100, value: 100 });
-		expect((await rgb.adjust("hue", -205)).hsv.hue).toBe(355);
+	it("resumes a session left open by a previous run only after a color is accepted", async () => {
+		const { rgb } = await setup((method) => (method === "POST" ? "13" : "0"));
+		expect(await rgb.connect()).toBe(true);
+		expect(methods().slice(0, 2)).toEqual(["POST", "PUT"]);
+		expect(rgb.snapshot).toMatchObject({ state: "connected", resumed: true, accepted: true });
+		expect(logs.some((line) => line.includes("result 13 RESULT_CATEGORY_REDEFINED"))).toBe(true);
 	});
 
-	it("falls back on a failed write and requires recovery before a new session", async () => {
-		let accept = true;
-		const real = await serve((method) => (method === "PUT" && !accept ? "5" : "0"));
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-		await rgb.connect();
-		accept = false;
-
-		await expect(rgb.adjust("hue", 5)).rejects.toThrow("conecte novamente");
-		expect(rgb.snapshot).toMatchObject({ simulated: true, state: "error" });
-
-		accept = true;
-		await expect(rgb.connect()).rejects.toThrow("Aquisição incerta");
-		const restarted = new RgbController(new SimulatedRgbProvider(), real, 0);
-		await restarted.connect();
-		expect(restarted.snapshot).toMatchObject({ simulated: false, state: "real", message: undefined });
+	it.each(["5", "15"])("reports code 13 as a failure when the open session answers %s", async (code) => {
+		const { rgb } = await setup((method) => (method === "POST" ? "13" : code));
+		expect(await rgb.connect()).toBe(false);
+		expect(methods()).toEqual(["POST", "PUT"]);
+		expect(rgb.snapshot).toMatchObject({ state: "acquisitionError", accepted: false });
+		expect(rgb.snapshot.lastError).toContain("RESULT_CATEGORY_REDEFINED");
 	});
 
-	it("does not send DELETE and ignores duplicate acquisition", async () => {
-		const real = await serve();
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-
-		await Promise.all([rgb.connect(), rgb.connect(), rgb.connect()]);
-		await rgb.connect();
-
-		expect(calls.map((call) => call.method)).toEqual(["POST", "PUT"]);
-		expect("disconnect" in real).toBe(false);
-	});
-
-	it("reports a timed out acquisition and does not apply a color", async () => {
-		await serve(() => "0", 500);
-		const real = new AsusRestProvider(`http://127.0.0.1:${(server!.address() as AddressInfo).port}/AuraSDK`, { POST: 100, PUT: 100 });
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-		await expect(rgb.connect()).rejects.toThrow("não respondeu");
-		expect(rgb.snapshot).toMatchObject({ state: "error", accepted: false });
-		expect(real.acquisitionMs).toBeGreaterThanOrEqual(0);
-		await expect(rgb.connect()).rejects.toThrow("Aquisição incerta");
-		expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
-	});
-
-	it("does not lose color changes made while acquiring", async () => {
-		const real = await serve();
-		const originalConnect = real.connect.bind(real);
-		let release!: () => void;
-		const barrier = new Promise<void>((resolve) => { release = resolve; });
-		vi.spyOn(real, "connect").mockImplementation(async () => { await barrier; await originalConnect(); });
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-		const connecting = rgb.connect();
-		await rgb.applyRgb({ red: 255, green: 0, blue: 0 });
-		release();
-		await connecting;
-		expect(puts()).toEqual(["255"]);
-	});
-
-	it.each(["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"])(
-		"requires explicit confirmation and sends only %s",
-		async (category) => {
-			const real = await serve();
-			const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-			const diagnostic = new CategoryDiagnostic(rgb);
-			expect(() => diagnostic.prepare(category, "#FF6400")).toThrow("Conecte");
-			expect(calls).toHaveLength(0);
-			await rgb.connect();
-			calls.length = 0;
-			const pending = diagnostic.prepare(category, "#FF6400");
-			expect(calls).toHaveLength(0);
-			const result = await diagnostic.confirm(pending.token);
-			expect(result).toMatchObject({ category, color: "#FF6400", response: expect.stringContaining("result 0") });
-			expect(Date.parse(result.time)).not.toBeNaN();
-			expect(calls).toHaveLength(1);
-			expect(JSON.parse(calls[0]!.body).data).toEqual([{ device: category, range: "all", color: "25855", apply: "true" }]);
-			await expect(diagnostic.confirm(pending.token)).rejects.toThrow("inválida");
-			expect(calls).toHaveLength(1);
-		},
-	);
-
-	it("keeps dial updates queued until a category diagnostic completes", async () => {
-		const real = await serve();
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-		await rgb.connect();
-		calls.length = 0;
-		let release!: () => void;
-		const barrier = new Promise<void>((resolve) => { release = resolve; });
-		const original = real.setCategoryColor.bind(real);
-		vi.spyOn(real, "setCategoryColor").mockImplementation(async (category, color) => {
-			await barrier;
-			await original(category, color);
-		});
-		const diagnostic = new CategoryDiagnostic(rgb);
-		const pending = diagnostic.prepare("Motherboard_LED_Strip", "#FF0000");
-		const testing = diagnostic.confirm(pending.token);
-		const updating = rgb.applyRgb({ red: 0, green: 0, blue: 255 });
-		expect(calls).toHaveLength(0);
-		release();
-		await Promise.all([testing, updating]);
-		expect(calls.map((call) => JSON.parse(call.body).data.map((entry: { device: string }) => entry.device))).toEqual([
-			["Motherboard_LED_Strip"],
-			["Motherboard", "VGA", "Dram"],
-		]);
-		expect(rgb.snapshot).toMatchObject({ hex: "#0000FF", accepted: true });
-	});
-
-	it("reports category failures and prevents further writes in the uncertain session", async () => {
-		let rejectWrite = false;
-		const real = await serve((method) => (method === "PUT" && rejectWrite ? "5" : "0"));
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-		await rgb.connect();
-		const diagnostic = new CategoryDiagnostic(rgb);
-		const pending = diagnostic.prepare("Dram", "#00FF00");
-		rejectWrite = true;
-		const result = await diagnostic.confirm(pending.token);
-		expect(result.response).toContain("Falha");
-		expect(rgb.snapshot).toMatchObject({ state: "error", accepted: false });
-		expect(() => diagnostic.prepare("Dram", "#00FF00")).toThrow("Conecte");
-	});
-
-	it("reports an unavailable service without claiming control", async () => {
-		const rgb = new RgbController(new SimulatedRgbProvider(), new AsusRestProvider("http://127.0.0.1:1/AuraSDK"), 0);
-
-		await expect(rgb.connect()).rejects.toThrow("não respondeu");
-		expect(rgb.snapshot.state).toBe("error");
-	});
-
-	it("allows an explicit retry after a refused TCP connection without a POST reaching the service", async () => {
-		const fetchMock = vi.spyOn(globalThis, "fetch");
-		try {
-			fetchMock.mockRejectedValueOnce(new TypeError("fetch failed", { cause: Object.assign(new Error("refused"), { code: "ECONNREFUSED" }) }));
-			fetchMock.mockImplementation(async () => new Response('{"result":"0"}', { status: 200 }));
-			const rgb = new RgbController(new SimulatedRgbProvider(), new AsusRestProvider("http://127.0.0.1:1/AuraSDK"), 0);
-			await expect(rgb.connect()).rejects.toThrow("tente novamente manualmente");
-			expect(fetchMock).toHaveBeenCalledTimes(1);
-			await rgb.connect();
-			expect(fetchMock).toHaveBeenCalledTimes(3);
-			expect(rgb.snapshot).toMatchObject({ state: "real", accepted: true });
-		} finally {
-			fetchMock.mockRestore();
-		}
-	});
-
-	it("does not apply a color when acquisition is rejected", async () => {
-		const real = await serve((method) => method === "POST" ? "5" : "0");
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-		await expect(rgb.connect()).rejects.toThrow("código 5");
-		expect(calls.map((call) => call.method)).toEqual(["POST"]);
-		expect(rgb.snapshot).toMatchObject({ state: "error", accepted: false });
-	});
-
-	it("reports category redefinition without claiming control and allows only an explicit retry", async () => {
-		let code = "13";
-		const real = await serve((method) => method === "POST" ? code : "0");
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
-		await expect(rgb.connect()).rejects.toThrow("RESULT_CATEGORY_REDEFINED");
-		expect(rgb.snapshot).toMatchObject({ state: "error", simulated: true, accepted: false });
-		expect(calls.map((call) => call.method)).toEqual(["POST"]);
+	it("does not send a color when acquisition is refused, and allows another attempt", async () => {
+		let code = "2";
+		const { rgb } = await setup((method) => (method === "POST" ? code : "0"));
+		expect(await rgb.connect()).toBe(false);
+		expect(methods()).toEqual(["POST"]);
+		expect(rgb.snapshot.state).toBe("acquisitionError");
 		code = "0";
+		expect(await rgb.connect()).toBe(true);
+		expect(rgb.snapshot.lastError).toBeUndefined();
+	});
+
+	it("does not call the API when the service is stopped", async () => {
+		const { rgb } = await setup(undefined, { readService: async () => ({ name: "GameSDK Service", state: "stopped" }) });
+		expect(await rgb.connect()).toBe(false);
+		expect(rgb.snapshot.state).toBe("serviceUnavailable");
+		expect(calls).toEqual([]);
+	});
+
+	it.each<[string, Reply, string]>([
+		["HTTP failure", (_method, response): undefined => void response.writeHead(500).end(), "communicationError"],
+		["invalid JSON", (_method, response): undefined => void response.end("x"), "communicationError"],
+		["dropped connection", (_method, response): undefined => void response.destroy(), "communicationError"],
+		["timeout", (): undefined => undefined, "unknown"],
+	])("distinguishes %s during acquisition", async (_name, reply, state) => {
+		const { rgb } = await setup(reply, {}, { POST: 100, PUT: 100 });
+		expect(await rgb.connect()).toBe(false);
+		expect(rgb.snapshot.state).toBe(state);
+		expect(methods()).toEqual(["POST"]);
+	});
+
+	it("recovers without restarting the plugin after the service crashes on a command", async () => {
+		let service: ServiceStatus = { name: "GameSDK Service", pid: 1, state: "running" };
+		let crash = false;
+		const { rgb } = await setup((_method, response) => {
+			if (!crash) return "0";
+			response.destroy();
+			return undefined;
+		}, { readService: async () => service });
 		await rgb.connect();
-		expect(calls.map((call) => call.method)).toEqual(["POST", "POST", "PUT"]);
-		expect(rgb.snapshot).toMatchObject({ state: "real", simulated: false, accepted: true });
+		crash = true;
+		const turns = Array.from({ length: 23 }, () => rgb.adjust("hue", 5));
+		service = { name: "GameSDK Service", state: "stopped" };
+		expect(await Promise.all(turns)).toEqual(turns.map(() => false));
+		await vi.waitFor(() => expect(rgb.snapshot.state).toBe("serviceUnavailable"));
+		expect(calls).toHaveLength(3);
+
+		crash = false;
+		service = { name: "GameSDK Service", pid: 2, state: "running" };
+		await rgb.checkService();
+		expect(rgb.snapshot.state).toBe("disconnected");
+		expect(await rgb.connect()).toBe(true);
 	});
 
-	it("logs HTTP and aggregate results without claiming individual category success", async () => {
-		await serve();
-		const messages: string[] = [];
-		const url = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/AuraSDK`;
-		const real = new AsusRestProvider(url, { POST: 1000, PUT: 1000 }, (message) => messages.push(message));
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
+	it.each<[string, ServiceStatus]>([
+		["stopped", { name: "GameSDK Service", state: "stopped" }],
+		["restarted", { name: "GameSDK Service", pid: 2, state: "running" }],
+	])("notices an idle session lost because the service %s", async (_name, after) => {
+		let service: ServiceStatus = { name: "GameSDK Service", pid: 1, state: "running" };
+		const { rgb } = await setup(undefined, { readService: async () => service });
 		await rgb.connect();
-		expect(messages.some((message) => message.includes("POST") && message.includes(url))).toBe(true);
-		expect(messages.some((message) => message.includes("POST: HTTP 200"))).toBe(true);
-		expect(messages.some((message) => message.includes("POST: result 0 (aceito)"))).toBe(true);
-		expect(messages.some((message) => message.includes("tentativa=") && message.includes('body={"category":"SDK"}'))).toBe(true);
-		expect(messages.some((message) => message.includes('resposta="{\\"result\\":\\"0\\"}"'))).toBe(true);
-		expect(messages.some((message) => message.includes("Motherboard, VGA, Dram") && message.includes("resultado individual desconhecido"))).toBe(true);
+		await rgb.checkService();
+		expect(rgb.snapshot.state).toBe("connected");
+		service = after;
+		await rgb.checkService();
+		expect(rgb.snapshot).toMatchObject({ state: "serviceUnavailable", accepted: false });
 	});
 
-	it("distinguishes HTTP, invalid response, transport and ASUS errors", async () => {
-		const fetchMock = vi.spyOn(globalThis, "fetch");
-		try {
-			const provider = new AsusRestProvider("http://127.0.0.1:1/AuraSDK");
-			fetchMock.mockResolvedValueOnce(new Response('{"reason":"unavailable"}', { status: 503 }));
-			await expect(provider.connect()).rejects.toMatchObject({ kind: "http" });
-			fetchMock.mockResolvedValueOnce(new Response("not json", { status: 200 }));
-			await expect(provider.connect()).rejects.toMatchObject({ kind: "invalid" });
-			fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
-			await expect(provider.connect()).rejects.toMatchObject({ kind: "transport" });
-			fetchMock.mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
-			await expect(provider.connect()).rejects.toMatchObject({ kind: "timeout" });
-			fetchMock.mockResolvedValueOnce(new Response('{"result":"13"}', { status: 200 }));
-			await expect(provider.connect()).rejects.toMatchObject({ kind: "asus", resultCode: "13" });
-		} finally {
-			fetchMock.mockRestore();
-		}
+	it("collapses fast turns into the newest color and skips unchanged ones", async () => {
+		const { rgb } = await setup(undefined, { minIntervalMs: 20 });
+		await rgb.connect();
+		calls.length = 0;
+		await Promise.all(Array.from({ length: 20 }, () => rgb.adjust("hue", 5)));
+		expect(calls.length).toBeLessThan(5);
+		const { blue, green, red } = rgb.snapshot.rgb;
+		expect(colors().at(-1)).toBe(String((blue << 16) | (green << 8) | red));
+
+		await rgb.adjust("value", 100);
+		calls.length = 0;
+		await rgb.adjust("value", 2);
+		expect(calls).toEqual([]);
+		await rgb.apply();
+		expect(calls).toHaveLength(1);
 	});
 
-	it("rejects expired or invalid category confirmations without sending", async () => {
-		const real = await serve();
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
+	it("does not lose a color chosen while acquiring", async () => {
+		const { rgb } = await setup();
+		const connecting = rgb.connect();
+		await rgb.applyRgb(RED);
+		await connecting;
+		expect(colors()).toEqual(["255"]);
+	});
+
+	it("keeps the hue at zero saturation and brightness and wraps around", async () => {
+		const { rgb } = await setup();
+		rgb.restore({ hue: 200, saturation: 50, value: 50 });
+		void rgb.adjust("saturation", -500);
+		void rgb.adjust("value", -500);
+		void rgb.adjust("saturation", 100);
+		void rgb.adjust("value", 100);
+		expect(rgb.snapshot.hsv).toEqual({ hue: 200, saturation: 100, value: 100 });
+		void rgb.adjust("hue", -205);
+		expect(rgb.snapshot.hsv.hue).toBe(355);
+	});
+
+	it("restores a valid color unless the user already changed it", async () => {
+		const { rgb } = await setup();
+		rgb.restore({ hue: 10, saturation: 20, value: 30 });
+		rgb.restore({ hue: 999, saturation: 20, value: 30 });
+		rgb.restore("bad");
+		expect(rgb.snapshot.hsv).toEqual({ hue: 10, saturation: 20, value: 30 });
+		void rgb.adjust("hue", 5);
+		rgb.restore({ hue: 90, saturation: 20, value: 30 });
+		expect(rgb.snapshot.hsv.hue).toBe(15);
+	});
+
+	it.each(["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"])("tests only %s after explicit confirmation", async (category) => {
+		const { rgb } = await setup();
+		const diagnostic = new CategoryDiagnostic(rgb);
+		expect(() => diagnostic.prepare(category, "#FF6400")).toThrow("Conecte");
+		await rgb.connect();
+		calls.length = 0;
+		const { token } = diagnostic.prepare(category, "#FF6400");
+		expect(calls).toHaveLength(0);
+		expect((await diagnostic.confirm(token)).response).toContain("result 0");
+		expect(JSON.parse(calls[0]!.body).data).toEqual([{ device: category, range: "all", color: "25855", apply: "true" }]);
+		await expect(diagnostic.confirm(token)).rejects.toThrow("inválida");
+		expect(calls).toHaveLength(1);
+		// The shared color is no longer known to be on every device.
+		expect(rgb.snapshot).toMatchObject({ state: "connected", accepted: false });
+	});
+
+	it("never overlaps commands and stops the queue after a failure", async () => {
+		let active = 0;
+		let overlapped = false;
+		let fail = false;
+		const { rgb } = await setup((_method, response) => {
+			overlapped ||= active++ > 0;
+			setTimeout(() => {
+				active--;
+				response.end(JSON.stringify({ result: fail ? "4" : "0" }));
+			}, 10);
+			return undefined;
+		});
+		await rgb.connect();
+		await Promise.all([rgb.diagnoseCategory("VGA", RED), rgb.adjust("hue", 5), rgb.diagnoseCategory("Dram", RED)]);
+		expect(overlapped).toBe(false);
+
+		calls.length = 0;
+		fail = true;
+		await Promise.allSettled([rgb.diagnoseCategory("VGA", RED), rgb.adjust("hue", 5), rgb.diagnoseCategory("Dram", RED)]);
+		expect(calls).toHaveLength(1);
+		expect(rgb.snapshot.state).toBe("communicationError");
+	});
+
+	it("rejects expired or invalid confirmations without sending", async () => {
+		const { rgb } = await setup();
 		await rgb.connect();
 		calls.length = 0;
 		const diagnostic = new CategoryDiagnostic(rgb);
 		expect(() => diagnostic.prepare("other", "#FF0000")).toThrow("Categoria inválida");
 		expect(() => diagnostic.prepare("VGA", "red")).toThrow();
-		const pending = diagnostic.prepare("VGA", "#FF0000");
+		const { token } = diagnostic.prepare("VGA", "#FF0000");
 		vi.useFakeTimers();
 		try {
 			vi.advanceTimersByTime(30_001);
-			await expect(diagnostic.confirm(pending.token)).rejects.toThrow("expirada");
+			await expect(diagnostic.confirm(token)).rejects.toThrow("expirada");
 		} finally {
 			vi.useRealTimers();
 		}

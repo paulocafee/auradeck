@@ -3,6 +3,7 @@ import { FAVORITE_COLORS, type FavoriteColor } from "./favorite-colors.js";
 
 const LIMIT = 24;
 export type SavedFavorite = { hex: string; name: string };
+export type SaveResult = "exists" | "renamed" | "saved";
 
 /**
  * Favorite colors shared by the actions.
@@ -27,28 +28,36 @@ export class FavoriteStore {
 		return this.selected;
 	}
 
-	public add(hex: string, name = ""): Promise<boolean> {
+	/**
+	 * Saves a color, or renames it when it is already stored under another name.
+	 * @param hex Color to save.
+	 * @param name Optional name.
+	 * @returns What was changed.
+	 */
+	public add(hex: string, name = ""): Promise<SaveResult> {
 		return this.enqueue(async () => {
 			const color = hexToRgb(hex);
-			const existing = this.indexOf(hex);
-			if (existing >= 0) {
-				this.selected = existing;
-				this.notify();
-				return false;
-			}
-			if (this.items.length >= LIMIT) {
-				throw new Error(`Limite de ${LIMIT} favoritos.`);
-			}
 			const normalizedName = name.trim();
 			if (normalizedName.length > 32) {
 				throw new Error("O nome deve ter até 32 caracteres.");
 			}
-			const next = [...this.items, { name: normalizedName || rgbToHex(color), color }];
-			await this.persist(this.serialize(next));
-			this.items = next;
-			this.selected = next.length - 1;
+			const existing = this.indexOf(hex);
+			if (existing >= 0) {
+				const renamed = normalizedName !== "" && normalizedName !== this.items[existing]!.name;
+				if (renamed) {
+					await this.replace(this.items.map((item, index) => (index === existing ? { ...item, name: normalizedName } : item)));
+				}
+				this.selected = existing;
+				this.notify();
+				return renamed ? "renamed" : "exists";
+			}
+			if (this.items.length >= LIMIT) {
+				throw new Error(`Limite de ${LIMIT} favoritos; exclua um no painel.`);
+			}
+			await this.replace([...this.items, { name: normalizedName || rgbToHex(color), color }]);
+			this.selected = this.items.length - 1;
 			this.notify();
-			return true;
+			return "saved";
 		});
 	}
 
@@ -91,12 +100,20 @@ export class FavoriteStore {
 			const existing = this.indexOf(hex);
 			if (existing < 0 || this.items.length === 1) return false;
 			const next = this.items.filter((_, index) => index !== existing);
-			await this.persist(this.serialize(next));
-			this.items = next;
-			this.selected = Math.min(this.selected, next.length - 1);
+			await this.replace(next);
+			this.selected = Math.min(this.selected > existing ? this.selected - 1 : this.selected, next.length - 1);
 			this.notify();
 			return true;
 		});
+	}
+
+	/**
+	 * Loads the stored list before any queued change runs.
+	 * @param stored Pending stored setting.
+	 * @returns Completion of the load.
+	 */
+	public restore(stored: Promise<unknown>): Promise<void> {
+		return this.enqueue(async () => this.load(await stored));
 	}
 
 	public subscribe(listener: () => void): void {
@@ -122,6 +139,11 @@ export class FavoriteStore {
 		for (const listener of this.listeners) {
 			listener();
 		}
+	}
+
+	private async replace(items: FavoriteColor[]): Promise<void> {
+		await this.persist(this.serialize(items));
+		this.items = items;
 	}
 
 	private serialize(items: readonly FavoriteColor[]): SavedFavorite[] {

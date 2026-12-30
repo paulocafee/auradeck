@@ -14,7 +14,7 @@
           "TitleAlignment": "middle"
         }
       ],
-      "Tooltip": "Conecta ao ASUS com segundo toque. Liberação desabilitada por segurança.",
+      "Tooltip": "Conecta ao ASUS Aura com dois toques e mostra o estado da sessão.",
       "UUID": "com.auradeck.plugin.connection"
     },
     {
@@ -60,7 +60,7 @@
           "TitleAlignment": "middle"
         }
       ],
-      "Tooltip": "Reaplica a cor compartilhada ao provider ativo.",
+      "Tooltip": "Envia de novo a cor atual aos componentes ASUS.",
       "UUID": "com.auradeck.plugin.apply-color"
     },
     {
@@ -160,7 +160,7 @@
   "Category": "AuraDeck",
   "CategoryIcon": "imgs/plugin/category-icon",
   "CodePath": "bin/plugin.js",
-  "Description": "Cor estática ASUS Aura e diagnóstico de categorias pelo Stream Deck +.",
+  "Description": "Cor estática ASUS Aura pelo Stream Deck +.",
   "Icon": "imgs/plugin/marketplace",
   "Name": "AuraDeck",
   "Nodejs": {
@@ -177,5 +177,5 @@
     "MinimumVersion": "7.1"
   },
   "UUID": "com.auradeck.plugin",
-  "Version": "0.2.4.0"
+  "Version": "0.3.0.0"
 }

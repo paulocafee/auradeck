@@ -1,111 +1,32 @@
 import { createConnection } from "node:net";
 
-export const DEFAULT_PIPE_NAME = "auradeck.aura-bridge";
-
 const MAX_RESPONSE_LENGTH = 64 * 1024;
 
-export type EnumerationState = "blocked" | "sdkUnavailable" | "serviceUnavailable";
+export type ServiceStatus = {
+	readonly name: string;
+	readonly pid?: number;
+	readonly state: "notInstalled" | "running" | "stopped" | "unknown";
+};
 
 export type BridgeStatus = {
 	readonly bridgeVersion: string;
-	readonly com: "activated" | "notActivated";
-	readonly controlAcquired: boolean;
-	readonly deviceCount?: number;
-	readonly enumeration: { readonly reason: string; readonly state: EnumerationState };
-	readonly sdk: { readonly installed: boolean; readonly libraryPath?: string; readonly version?: string };
-	readonly service: { readonly name: string; readonly state: string };
-	readonly services?: readonly { readonly name: string; readonly state: string }[];
-};
-
-export type AuraDevice = {
-	readonly capabilities: readonly string[];
-	readonly id: string;
-	readonly ledCount: number;
-	readonly name?: string;
-	readonly state: string;
-	readonly type: string;
-};
-
-export type DiscoveryResult = {
-	readonly devices: readonly AuraDevice[];
-	readonly reason: string;
-	readonly state: EnumerationState;
-};
-
-export type BridgeCapabilities = {
-	readonly canControlLighting: boolean;
-	readonly canEnumerate: boolean;
-	readonly deviceTypes: readonly { readonly code: number; readonly type: string }[];
-	readonly methods: readonly string[];
-};
-
-export type DiagnosticStep = {
-	readonly hResult?: string;
-	readonly message?: string;
-	readonly status: "failed" | "notRun" | "ok";
-};
-
-export type DiagnosticDevice = {
-	readonly errors: readonly string[];
-	readonly height?: number;
-	readonly id: string;
-	readonly ledCount?: number;
-	readonly name?: string;
-	readonly type?: string;
-	readonly typeCode?: string;
-	readonly width?: number;
-};
-
-export type DiagnosticReport = {
-	readonly devices: readonly DiagnosticDevice[];
-	readonly deviceCount?: number;
-	readonly durationMs?: number;
-	readonly enumerate: DiagnosticStep;
-	readonly errors: readonly string[];
-	readonly outcome: string;
-	readonly releaseControl: DiagnosticStep;
-	readonly reportFile?: string;
-	readonly startedAt?: string;
-	readonly state: "completed" | "idle" | "interrupted" | "running" | "timedOut";
-	readonly switchMode: DiagnosticStep;
-};
-
-export type DiagnosticTicket = {
-	readonly expiresInSeconds: number;
-	readonly token: string;
-	readonly warning: string;
-};
-
-export type BridgeResults = {
-	diagnosticEnumerate: DiagnosticReport;
-	discoverDevices: DiscoveryResult;
-	getCapabilities: BridgeCapabilities;
-	getDiagnosticReport: DiagnosticReport;
-	getStatus: BridgeStatus;
-	prepareDiagnostic: DiagnosticTicket;
+	readonly services: readonly ServiceStatus[];
 };
 
 type BridgeResponse = {
-	readonly error?: { readonly code: string; readonly message: string };
+	readonly error?: { readonly message: string };
 	readonly id?: string;
 	readonly ok?: boolean;
-	readonly result?: unknown;
+	readonly result?: Partial<BridgeStatus>;
 };
 
 /**
- * Sends one request to the local ASUS bridge over its named pipe.
- * @param method Protocol method.
+ * Asks the local bridge for the state of the ASUS services.
  * @param pipeName Pipe name without the `\\.\pipe\` prefix.
  * @param timeoutMs Maximum time to wait for the whole exchange.
- * @param token Confirmation token, required only by `diagnosticEnumerate`.
- * @returns Result reported by the bridge.
+ * @returns Status reported by the bridge.
  */
-export function requestBridge<TMethod extends keyof BridgeResults>(
-	method: TMethod,
-	pipeName = DEFAULT_PIPE_NAME,
-	timeoutMs = 3000,
-	token?: string,
-): Promise<BridgeResults[TMethod]> {
+export function requestBridgeStatus(pipeName: string, timeoutMs = 2000): Promise<BridgeStatus> {
 	return new Promise((resolve, reject) => {
 		const socket = createConnection(`\\\\.\\pipe\\${pipeName}`);
 		let received = "";
@@ -116,36 +37,35 @@ export function requestBridge<TMethod extends keyof BridgeResults>(
 			settle();
 		};
 		const fail = (message: string): void => finish(() => reject(new Error(message)));
-		const timer = setTimeout(() => fail(`ASUS bridge timed out on ${method}`), timeoutMs);
+		const timer = setTimeout(() => fail("Bridge não respondeu a tempo"), timeoutMs);
 
 		socket.setEncoding("utf8");
-		socket.on("connect", () => socket.write(`${JSON.stringify({ id: method, method, token })}\n`));
-		socket.on("error", (error) => fail(`ASUS bridge unavailable: ${error.message}`));
-		socket.on("close", () => fail("ASUS bridge closed the connection"));
+		socket.on("connect", () => socket.write('{"id":"status","method":"getStatus"}\n'));
+		socket.on("error", (error) => fail(`Bridge indisponível: ${error.message}`));
+		socket.on("close", () => fail("A Bridge encerrou a conexão"));
 		socket.on("data", (chunk: string) => {
 			received += chunk;
 			const end = received.indexOf("\n");
-
 			if (end < 0) {
 				if (received.length > MAX_RESPONSE_LENGTH) {
-					fail("ASUS bridge response is too large");
+					fail("Resposta da Bridge muito grande");
 				}
-
 				return;
 			}
 
+			let response: BridgeResponse | null;
 			try {
-				const response = JSON.parse(received.slice(0, end)) as BridgeResponse | null;
-
-				if (response?.id !== method || response.ok !== true || typeof response.result !== "object") {
-					fail(response?.error?.message ?? "Invalid ASUS bridge response");
-					return;
-				}
-
-				finish(() => resolve(response.result as BridgeResults[TMethod]));
+				response = JSON.parse(received.slice(0, end)) as BridgeResponse | null;
 			} catch {
-				fail("Invalid ASUS bridge response");
+				fail("Resposta inválida da Bridge");
+				return;
 			}
+			const result = response?.result;
+			if (response?.id !== "status" || response.ok !== true || !Array.isArray(result?.services)) {
+				fail(response?.error?.message ?? "Resposta inválida da Bridge");
+				return;
+			}
+			finish(() => resolve(result as BridgeStatus));
 		});
 	});
 }

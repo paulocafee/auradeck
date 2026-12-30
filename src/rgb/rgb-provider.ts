@@ -3,31 +3,32 @@ import type { RgbColor } from "../utils/color.js";
 export type AsusCategory = "Dram" | "Motherboard_LED_Strip" | "Motherboard" | "VGA";
 
 /**
- * A replaceable RGB backend.
+ * How control was obtained: a new session, or one already open in the service and proven usable.
+ */
+export type Acquisition = "new" | "resumed";
+
+/**
+ * A replaceable RGB backend. The active provider is chosen once, at startup.
  */
 export interface RgbProvider {
 	/**
-	 * Identifies whether the provider controls hardware or only simulates output.
+	 * Whether the provider only simulates output.
 	 */
 	readonly simulated: boolean;
 
 	/**
-	 * Reads the last confirmed color.
+	 * Acquires control.
+	 * @param color Current color, used to verify a session that was already open.
 	 */
-	getColor(): Promise<RgbColor>;
+	connect(color: RgbColor): Promise<Acquisition>;
 
 	/**
-	 * Applies a color to the provider.
-	 * @param color Requested color.
-	 * @returns Confirmed color.
+	 * Sends a color to a single category.
 	 */
-	setColor(color: RgbColor): Promise<RgbColor>;
-}
-
-/**
- * A backend that controls hardware and therefore needs an explicit session.
- */
-export interface RealRgbProvider extends RgbProvider {
-	connect(): Promise<void>;
 	setCategoryColor(category: AsusCategory, color: RgbColor): Promise<void>;
+
+	/**
+	 * Sends a color to every normal target.
+	 */
+	setColor(color: RgbColor): Promise<void>;
 }

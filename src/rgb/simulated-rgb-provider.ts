@@ -1,25 +1,23 @@
 import { rgbToHex, type RgbColor } from "../utils/color.js";
-import type { RgbProvider } from "./rgb-provider.js";
+import type { Acquisition, AsusCategory, RgbProvider } from "./rgb-provider.js";
 
 /**
- * In-memory RGB provider for development without hardware access.
+ * In-memory provider for development, enabled only by AURADECK_PROVIDER=simulation.
  */
 export class SimulatedRgbProvider implements RgbProvider {
+	public color: RgbColor | undefined;
 	public readonly simulated = true;
-	private color: RgbColor;
 
-	public constructor(initialColor: RgbColor = { red: 124, green: 58, blue: 237 }) {
-		rgbToHex(initialColor);
-		this.color = { ...initialColor };
+	public async connect(): Promise<Acquisition> {
+		return "new";
 	}
 
-	public async getColor(): Promise<RgbColor> {
-		return { ...this.color };
+	public async setCategoryColor(_category: AsusCategory, color: RgbColor): Promise<void> {
+		rgbToHex(color);
 	}
 
-	public async setColor(color: RgbColor): Promise<RgbColor> {
+	public async setColor(color: RgbColor): Promise<void> {
 		rgbToHex(color);
 		this.color = { ...color };
-		return { ...this.color };
 	}
 }

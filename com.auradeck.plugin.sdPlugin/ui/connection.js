@@ -1,36 +1,39 @@
 /* Property inspector of the connection key. Values are only inserted as text. */
 const byId = (id) => document.getElementById(id);
-const MODES = {
-	connecting: "ASUS CONECTANDO",
-	error: "ERRO — SIMULAÇÃO",
-	real: "CONTROLE ADQUIRIDO — cor compartilhada não confirmada",
-	simulation: "ASUS DESCONECTADO — SIMULAÇÃO",
+const STATES = {
+	acquisitionError: "ERRO DE AQUISIÇÃO",
+	communicationError: "ERRO DE COMUNICAÇÃO",
+	connected: "CONECTADO",
+	connecting: "CONECTANDO (pode levar 30 s)",
+	disconnected: "DESCONECTADO",
+	serviceUnavailable: "SERVIÇO ASUS INDISPONÍVEL",
+	unknown: "ESTADO DESCONHECIDO",
 };
+const SERVICES = { notInstalled: "não instalado", running: "em execução", stopped: "parado", unknown: "desconhecido" };
+const time = (iso) => (iso ? new Date(iso).toLocaleTimeString("pt-BR") : "—");
+
+function describe(status) {
+	const base = STATES[status.state] ?? status.state;
+	if (status.state !== "connected") return base;
+	const session = status.resumed ? `${base} (sessão retomada)` : base;
+	return `${session} — ${status.sending ? "enviando cor" : status.accepted ? "cor aceita" : "cor atual não enviada"}`;
+}
 
 function render(status) {
-	byId("mode").textContent = status.state === "real" && status.sending ? "CONTROLE ADQUIRIDO — ENVIANDO COR" : status.state === "real" && status.accepted ? "ASUS REAL — COMANDO ACEITO" : MODES[status.state] ?? status.state;
-	byId("color").textContent = `${status.hex} · RGB ${status.rgb.red}, ${status.rgb.green}, ${status.rgb.blue}`;
+	byId("mode").textContent = describe(status);
+	byId("provider").textContent = status.simulated ? "SIMULAÇÃO — nenhum hardware é controlado" : "ASUS Aura (REST)";
+	byId("color").textContent = status.hex;
 	byId("swatch").style.backgroundColor = /^#[0-9A-F]{6}$/i.test(status.hex) ? status.hex : "transparent";
+	byId("error").textContent = status.lastError ?? "nenhum";
+	byId("attempt").textContent = time(status.lastAttempt);
+	byId("checkedAt").textContent = time(status.checkedAt);
+	byId("gameService").textContent = SERVICES[status.gameService] ?? status.gameService;
+	byId("lightingService").textContent = SERVICES[status.lightingService] ?? status.lightingService;
+	byId("port").textContent = status.port ? "porta local aberta" : "porta local fechada";
+	byId("bridge").textContent = status.bridge ? "respondendo" : "sem resposta";
 	byId("operation").textContent = status.lastOperation;
-	byId("message").textContent = status.message ?? "—";
-	byId("bridge").textContent = status.bridge;
-	byId("service").textContent = status.lightingService;
-	byId("gameService").textContent = status.gameService;
-	byId("rest").textContent = status.rest;
-	byId("acquisition").textContent = status.acquisitionMs == null ? "—" : `${(status.acquisitionMs / 1000).toFixed(1)} s`;
 	byId("response").textContent = status.lastResponse;
-	if (status.categoryResult && byId("categoryStatus").textContent === "Nenhum diagnóstico enviado.") {
-		const result = status.categoryResult;
-		byId("categoryStatus").textContent = `${result.time} · ${result.category} · ${result.color}: ${result.response}`;
-	}
-
-	const list = byId("categories");
-	list.textContent = "";
-	for (const category of status.categories) {
-		const item = document.createElement("li");
-		item.textContent = `${category.label}: ${category.validation}; ${status.accepted ? "lote aceito (sem confirmação individual)" : status.state === "error" ? "falha de comunicação ou resposta; disponibilidade individual desconhecida" : "sem aceite atual para a cor compartilhada"}`;
-		list.appendChild(item);
-	}
+	byId("includeHeaders").checked = status.includeHeaders === true;
 }
 
 // Entry point called by the Stream Deck application.
@@ -38,32 +41,33 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 	const action = JSON.parse(actionInfo).action;
 	const socket = new WebSocket(`ws://127.0.0.1:${port}`);
 	let token;
-	const send = (payload) => socket.send(JSON.stringify({ action, context: uuid, event: "sendToPlugin", payload }));
-	const refresh = () => send({ command: "refresh" });
+	const send = (payload) => {
+		if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ action, context: uuid, event: "sendToPlugin", payload }));
+	};
 	const clearConfirmation = () => { token = undefined; byId("confirmCategory").disabled = true; };
+
 	socket.addEventListener("open", () => {
 		socket.send(JSON.stringify({ event: registerEvent, uuid }));
-		refresh();
+		send({ command: "refresh" });
+		setInterval(() => send({ command: "refresh" }), 5000);
 	});
-	byId("refresh").addEventListener("click", () => { if (socket.readyState === WebSocket.OPEN) refresh(); });
+	byId("includeHeaders").addEventListener("change", () => send({ command: "includeHeaders", enabled: byId("includeHeaders").checked }));
 	byId("category").addEventListener("change", clearConfirmation);
 	byId("testColor").addEventListener("input", clearConfirmation);
 	byId("prepareCategory").addEventListener("click", () => {
 		clearConfirmation();
-		if (socket.readyState === WebSocket.OPEN) send({ command: "prepareCategory", category: byId("category").value, color: byId("testColor").value });
+		send({ command: "prepareCategory", category: byId("category").value, color: byId("testColor").value });
 	});
 	byId("confirmCategory").addEventListener("click", () => {
-		if (socket.readyState === WebSocket.OPEN && token) {
-			send({ command: "confirmCategory", token });
-			clearConfirmation();
-			byId("categoryStatus").textContent = "Enviando comando individual…";
-		}
+		if (!token) return;
+		send({ command: "confirmCategory", token });
+		clearConfirmation();
+		byId("categoryStatus").textContent = "Enviando…";
 	});
 	socket.addEventListener("message", (event) => {
-		const data = JSON.parse(event.data);
-		if (data.event !== "sendToPropertyInspector") return;
-		const payload = data.payload;
-		if (payload.state) {
+		const { event: name, payload } = JSON.parse(event.data);
+		if (name !== "sendToPropertyInspector") return;
+		if (payload.event === "status") {
 			render(payload);
 		} else if (payload.event === "categoryPrepared") {
 			if (payload.category !== byId("category").value || payload.color.toLowerCase() !== byId("testColor").value.toLowerCase()) return;
@@ -71,7 +75,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 			byId("confirmCategory").disabled = false;
 			byId("categoryStatus").textContent = `Confirme ${payload.category}, cor ${payload.color}, em até 30 segundos.`;
 		} else if (payload.event === "categoryResult") {
-			byId("categoryStatus").textContent = `${payload.time} · ${payload.category} · ${payload.color}: ${payload.response}`;
+			byId("categoryStatus").textContent = `${time(payload.time)} · ${payload.category} · ${payload.color}: ${payload.response}`;
 		} else if (payload.event === "categoryError") {
 			clearConfirmation();
 			byId("categoryStatus").textContent = payload.message;

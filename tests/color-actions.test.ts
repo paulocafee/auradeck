@@ -1,88 +1,79 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@elgato/streamdeck", () => ({
-	default: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+	default: { logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }, ui: { sendToPropertyInspector: vi.fn(async () => {}) } },
 	action: () => (target: unknown): unknown => target,
 	SingletonAction: class { public readonly actions: unknown[] = []; },
 }));
+
+import streamDeck from "@elgato/streamdeck";
 
 import { BrightnessDialAction, FavoriteDialAction, HueDialAction, SaturationDialAction } from "../src/actions/color-dial-actions.js";
 import { ApplyColorKeyAction, ApplyFavoriteKeyAction, SaveFavoriteKeyAction } from "../src/actions/color-key-actions.js";
 import { RgbController } from "../src/controllers/rgb-controller.js";
 import { FavoriteStore } from "../src/favorites/favorite-store.js";
+import type { RgbProvider } from "../src/rgb/rgb-provider.js";
 import { SimulatedRgbProvider } from "../src/rgb/simulated-rgb-provider.js";
-import type { RealRgbProvider } from "../src/rgb/rgb-provider.js";
 
-function dial(): { isDial: () => boolean; setFeedback: ReturnType<typeof vi.fn>; showAlert: ReturnType<typeof vi.fn> } {
-	return { isDial: (): boolean => true, setFeedback: vi.fn(async () => {}), showAlert: vi.fn(async () => {}) };
-}
-function key(): { isKey: () => boolean; setTitle: ReturnType<typeof vi.fn>; setImage: ReturnType<typeof vi.fn>; showOk: ReturnType<typeof vi.fn>; showAlert: ReturnType<typeof vi.fn> } {
-	return { isKey: (): boolean => true, setTitle: vi.fn(async () => {}), setImage: vi.fn(async () => {}), showOk: vi.fn(async () => {}), showAlert: vi.fn(async () => {}) };
+type Mock = ReturnType<typeof vi.fn>;
+const dial = (): Record<"isDial" | "setFeedback" | "showAlert", Mock> =>
+	({ isDial: vi.fn(() => true), setFeedback: vi.fn(async () => {}), showAlert: vi.fn(async () => {}) });
+const key = (): Record<"isKey" | "setImage" | "setTitle" | "showAlert" | "showOk", Mock> =>
+	({ isKey: vi.fn(() => true), setImage: vi.fn(async () => {}), setTitle: vi.fn(async () => {}), showAlert: vi.fn(async () => {}), showOk: vi.fn(async () => {}) });
+
+async function connected(setColor: RgbProvider["setColor"] = async (): Promise<void> => {}): Promise<RgbController> {
+	const rgb = new RgbController({ simulated: false, connect: async (): Promise<"new"> => "new", setCategoryColor: async (): Promise<void> => {}, setColor }, { minIntervalMs: 0 });
+	await rgb.connect();
+	return rgb;
 }
 
 describe("visible color actions", () => {
-	it("updates every dial from shared HSV, and pressing hue reapplies", async () => {
-		const rgb = new RgbController(new SimulatedRgbProvider());
+	it("updates every dial from the shared HSV and applies on press", async () => {
+		const rgb = await connected();
 		const favorites = new FavoriteStore();
 		const actions = [new HueDialAction(rgb), new SaturationDialAction(rgb), new BrightnessDialAction(rgb), new FavoriteDialAction(rgb, favorites)];
 		const dials = actions.map(() => dial());
-		actions.forEach((action, index) => {
-			(action.actions as unknown[]).push(dials[index]);
-		});
-		await Promise.all(actions.map((action, index) => action.onWillAppear({ action: dials[index] } as never)));
+		actions.forEach((action, index) => (action.actions as unknown[]).push(dials[index]));
+		await rgb.applyRgb({ red: 100, green: 50, blue: 50 });
+		const before = rgb.snapshot.hsv;
 		for (let i = 0; i < 3; i++) await actions[i]!.onDialRotate({ action: dials[i], payload: { ticks: 1 } } as never);
-		expect(rgb.snapshot.hsv).toMatchObject({ hue: expect.any(Number), saturation: expect.any(Number), value: expect.any(Number) });
-		for (const item of dials) expect(item.setFeedback.mock.calls.length).toBeGreaterThan(1);
-		const apply = vi.spyOn(rgb, "apply");
-		await actions[0]!.onDialDown({ action: dials[0] } as never);
-		expect(apply).toHaveBeenCalledOnce();
+		expect(rgb.snapshot.hsv.hue).toBeCloseTo(before.hue + 5);
+		expect(rgb.snapshot.hsv.saturation).toBeCloseTo(before.saturation + 2);
+		expect(rgb.snapshot.hsv.value).toBeCloseTo(before.value + 2);
+		for (const item of dials.slice(0, 3)) expect(item.setFeedback).toHaveBeenCalled();
 		await actions[3]!.onDialRotate({ action: dials[3], payload: { ticks: -1 } } as never);
 		expect(favorites.current.name).toBe("Rose");
 		await actions[3]!.onDialDown({ action: dials[3] } as never);
-		expect(rgb.snapshot.hex).toBe("#FB7185");
+		expect(rgb.snapshot).toMatchObject({ hex: "#FB7185", accepted: true });
+		expect(dials[3]!.showAlert).not.toHaveBeenCalled();
 	});
 
-	it("reports dial failures without mutating unrelated favorites", async () => {
-		const rgb = new RgbController(new SimulatedRgbProvider());
-		const favorites = new FavoriteStore();
-		const actions = [new HueDialAction(rgb), new SaturationDialAction(rgb), new BrightnessDialAction(rgb)];
-		vi.spyOn(rgb, "adjust").mockRejectedValue(new Error("falha"));
-		for (const action of actions) {
-			const control = dial();
-			await action.onDialRotate({ action: control, payload: { ticks: 1 } } as never);
-			expect(control.showAlert).toHaveBeenCalledOnce();
-		}
-		const favorite = new FavoriteDialAction(rgb, favorites);
+	it("does not alert per tick when a command fails, and shows the real state", async () => {
+		const setColor = vi.fn(async () => {});
+		const rgb = await connected(setColor);
+		setColor.mockRejectedValue(new Error("falha"));
+		const action = new HueDialAction(rgb);
 		const control = dial();
-		vi.spyOn(rgb, "applyRgb").mockRejectedValueOnce(new Error("falha"));
-		await favorite.onDialDown({ action: control } as never);
+		(action.actions as unknown[]).push(control);
+		await Promise.all(Array.from({ length: 20 }, () => action.onDialRotate({ action: control, payload: { ticks: 1 } } as never)));
+		await vi.waitFor(() => expect(rgb.snapshot.state).toBe("communicationError"));
+		expect(control.showAlert).not.toHaveBeenCalled();
+		expect(control.setFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Matiz · ERRO COM." }));
+		await action.onDialDown({ action: control } as never);
 		expect(control.showAlert).toHaveBeenCalledOnce();
-		expect(favorites.index).toBe(0);
 	});
 
-	it("shows the current color and applies it, reporting failures", async () => {
-		const rgb = new RgbController(new SimulatedRgbProvider());
-		const action = new ApplyColorKeyAction(rgb);
-		const button = key();
-		(action.actions as unknown[]).push(button);
-		await action.onWillAppear({ action: button } as never);
-		await rgb.applyRgb({ red: 255, green: 0, blue: 0 });
-		await vi.waitFor(() => expect(button.setImage.mock.calls.some(([image]) => String(image).includes("#FF0000"))).toBe(true));
-		await action.onKeyDown({ action: button } as never);
-		expect(button.showOk).not.toHaveBeenCalled();
-		vi.spyOn(rgb, "apply").mockRejectedValueOnce(new Error("falha"));
-		await action.onKeyDown({ action: button } as never);
-		expect(button.showAlert).toHaveBeenCalledOnce();
-	});
-
-	it("confirms real apply actions only after the provider accepts the command", async () => {
-		const setColor = vi.fn(async (color) => color);
-		const real: RealRgbProvider = {
-			simulated: false, connect: async () => {}, setColor,
-			getColor: async () => ({ red: 0, green: 0, blue: 0 }), setCategoryColor: async () => {},
-		};
-		const rgb = new RgbController(new SimulatedRgbProvider(), real, 0);
+	it("labels a simulation as such even when connected", async () => {
+		const rgb = new RgbController(new SimulatedRgbProvider(), { minIntervalMs: 0 });
 		await rgb.connect();
+		const button = key();
+		await new ApplyColorKeyAction(rgb).onWillAppear({ action: button } as never);
+		expect(button.setTitle).toHaveBeenCalledWith(expect.stringContaining("SIMULAÇÃO"));
+	});
+
+	it("confirms apply actions only after the provider accepts the command", async () => {
+		const setColor = vi.fn(async () => {});
+		const rgb = await connected(setColor);
 		const colorButton = key();
 		await new ApplyColorKeyAction(rgb).onKeyDown({ action: colorButton } as never);
 		expect(colorButton.showOk).toHaveBeenCalledOnce();
@@ -95,38 +86,41 @@ describe("visible color actions", () => {
 		expect(setColor).toHaveBeenCalledTimes(3);
 	});
 
-	it("applies the selected favorite without advancing and signals offline", async () => {
+	it("signals that nothing was sent while disconnected", async () => {
 		const rgb = new RgbController(new SimulatedRgbProvider());
 		const favorites = new FavoriteStore();
 		favorites.move(2);
-		const action = new ApplyFavoriteKeyAction(rgb, favorites);
-		const button = key();
-		await action.onWillAppear({ action: button } as never);
-		await action.onKeyDown({ action: button } as never);
+		const favoriteButton = key();
+		await new ApplyFavoriteKeyAction(rgb, favorites).onKeyDown({ action: favoriteButton } as never);
 		expect(favorites.index).toBe(2);
-		expect(rgb.snapshot.hex).toBe("#F97316");
-		expect(button.setTitle).toHaveBeenCalledWith("Selecionado\nSEM ENVIO");
-		vi.spyOn(rgb, "applyRgb").mockRejectedValueOnce(new Error("falha"));
-		await action.onKeyDown({ action: button } as never);
-		expect(button.showAlert).toHaveBeenCalledOnce();
+		expect(rgb.snapshot).toMatchObject({ hex: "#F97316", accepted: false });
+		expect(favoriteButton.setTitle).toHaveBeenCalledWith("Selecionado\nSEM ENVIO");
+		const colorButton = key();
+		await new ApplyColorKeyAction(rgb).onKeyDown({ action: colorButton } as never);
+		expect(colorButton.showAlert).toHaveBeenCalledOnce();
 	});
 
-	it("saves the configured name with feedback and reports persistence errors", async () => {
+	it("saves, renames and removes favorites, reporting persistence errors", async () => {
 		const rgb = new RgbController(new SimulatedRgbProvider());
 		await rgb.applyRgb({ red: 1, green: 2, blue: 3 });
 		const persist = vi.fn(async () => {});
 		const favorites = new FavoriteStore(persist);
 		const action = new SaveFavoriteKeyAction(rgb, favorites);
 		const button = key();
-		await action.onWillAppear({ action: button } as never);
-		await action.onKeyDown({ action: button, payload: { settings: { name: "Minha cor" } } } as never);
-		expect(favorites.current.name).toBe("Minha cor");
-		expect(button.setTitle).toHaveBeenCalledWith("Favorito\nSALVO");
-		await action.onKeyDown({ action: button, payload: { settings: {} } } as never);
-		expect(button.setTitle).toHaveBeenCalledWith("Já salvo");
-		await rgb.applyRgb({ red: 4, green: 5, blue: 6 });
+		const press = (name?: string): Promise<void> => action.onKeyDown({ action: button, payload: { settings: name ? { name } : {} } } as never);
+		await press("Minha cor");
+		expect(button.setTitle).toHaveBeenLastCalledWith("Favorito\nSALVO");
+		await press();
+		expect(button.setTitle).toHaveBeenLastCalledWith("Já salvo");
+		await press("Outro nome");
+		expect(favorites.current.name).toBe("Outro nome");
+
+		await action.onSendToPlugin({ payload: { command: "removeFavorite", hex: "#010203" } } as never);
+		expect(favorites.all).toHaveLength(4);
+		expect(streamDeck.ui.sendToPropertyInspector).toHaveBeenLastCalledWith(expect.objectContaining({ message: "Favorito excluído." }));
+
 		persist.mockRejectedValueOnce(new Error("falha"));
-		await action.onKeyDown({ action: button, payload: { settings: {} } } as never);
+		await press();
 		expect(button.showAlert).toHaveBeenCalledOnce();
 	});
 });

@@ -48,7 +48,7 @@ export class CategoryDiagnostic {
 	 * @returns Details to display before confirmation.
 	 */
 	public prepare(category: unknown, color: unknown): Pending {
-		if (this.busy || this.rgb.snapshot.state !== "real") {
+		if (this.busy || this.rgb.snapshot.state !== "connected") {
 			throw new Error("Conecte o controle ASUS e aguarde o diagnóstico atual.");
 		}
 		if (typeof color !== "string") {

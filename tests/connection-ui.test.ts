@@ -58,24 +58,28 @@ describe("connection inspector", () => {
 		runInNewContext(readFileSync("com.auradeck.plugin.sdPlugin/ui/connection.js", "utf8"), {
 			window,
 			document: { getElementById: get, createElement: () => new Element() },
-			WebSocket: Socket,
+			WebSocket: Socket, setInterval: () => 0,
 		});
 		window.connectElgatoStreamDeckSocket(1, "id", "register", "", '{"action":"connection"}');
 		const socket = Socket.instance;
 		socket.handlers.get("open")?.({ data: "" });
 		const snapshot = {
-			state: "real", accepted: false, sending: true, hex: "#FF0000", rgb: { red: 255, green: 0, blue: 0 },
-			lastOperation: "enviando", bridge: "ok", lightingService: "running", gameService: "running",
-			rest: "ok", lastResponse: "aguardando", categories: [], acquisitionMs: 20,
+			event: "status", state: "connected", accepted: false, sending: true, simulated: false, resumed: false, hex: "#FF0000",
+			lastOperation: "enviando", lastResponse: "aguardando", lastError: undefined, bridge: true, port: true,
+			gameService: "running", lightingService: "running", includeHeaders: false, checkedAt: "2026-01-01T12:00:00Z",
 		};
-		socket.emit({ ...snapshot, state: "simulation", sending: false });
-		expect(get("mode").textContent).toContain("SIMULAÇÃO");
-		socket.emit({ ...snapshot, state: "error", sending: false });
-		expect(get("mode").textContent).toContain("ERRO");
+		socket.emit({ ...snapshot, state: "serviceUnavailable", sending: false, gameService: "stopped", port: false, lastError: "parou" });
+		expect(get("mode").textContent).toBe("SERVIÇO ASUS INDISPONÍVEL");
+		expect(get("gameService").textContent).toBe("parado");
+		expect(get("error").textContent).toBe("parou");
 		socket.emit(snapshot);
-		expect(get("mode").textContent).toContain("ENVIANDO");
-		socket.emit({ ...snapshot, accepted: true, sending: false });
-		expect(get("mode").textContent).toContain("COMANDO ACEITO");
+		expect(get("mode").textContent).toContain("enviando");
+		expect(get("provider").textContent).toContain("ASUS");
+		socket.emit({ ...snapshot, accepted: true, sending: false, resumed: true });
+		expect(get("mode").textContent).toContain("sessão retomada");
+		expect(get("mode").textContent).toContain("cor aceita");
+		socket.emit({ ...snapshot, simulated: true });
+		expect(get("provider").textContent).toContain("SIMULAÇÃO");
 
 		get("category").value = "Motherboard_LED_Strip";
 		get("testColor").value = "#ff0000";
@@ -101,15 +105,19 @@ describe("connection inspector", () => {
 			connectElgatoStreamDeckSocket: (): void => {},
 		};
 		runInNewContext(readFileSync("com.auradeck.plugin.sdPlugin/ui/save-favorite.js", "utf8"), {
-			window, document: { getElementById: get }, WebSocket: Socket,
+			window, document: { getElementById: get, createElement: () => new Element() }, WebSocket: Socket,
 		});
-		window.connectElgatoStreamDeckSocket(1, "key", "register", "", '{"payload":{"settings":{"name":"Antigo"}}}');
+		window.connectElgatoStreamDeckSocket(1, "key", "register", "", '{"action":"save","payload":{"settings":{"name":"Antigo"}}}');
 		const socket = Socket.instance;
 		socket.handlers.get("open")?.({ data: "" });
 		expect(get("name").value).toBe("Antigo");
 		get("name").value = "  Novo  ";
 		get("name").fire("change");
 		expect(JSON.parse(socket.sent.at(-1)!)).toMatchObject({ event: "setSettings", context: "key", payload: { name: "Novo" } });
+		socket.emit({ event: "favorites", items: [{ hex: "#000001", name: "Um" }], message: "" });
+		get("favorites").value = "#000001";
+		get("remove").fire("click");
+		expect(JSON.parse(socket.sent.at(-1)!)).toMatchObject({ event: "sendToPlugin", payload: { command: "removeFavorite", hex: "#000001" } });
 		socket.readyState = 3;
 		get("name").fire("change");
 		expect(get("status").textContent).toContain("desconectado");

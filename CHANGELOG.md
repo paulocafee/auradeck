@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Conexão: no código 13, verifica com um PUT se a sessão existente ainda aceita comandos. Só `result 0` nesse PUT vale como sessão retomada; caso contrário é erro de aquisição.
+- Estados explícitos: desconectado, conectando, conectado, serviço indisponível, erro de aquisição, erro de comunicação e desconhecido. Sempre é possível tentar de novo.
+- Percebe em até cerca de 10 s que o GameSDK Service parou ou reiniciou e deixa de mostrar a sessão como conectada.
+- Opção no painel para enviar a cor também aos headers ARGB (`Motherboard_LED_Strip`), desligada por padrão.
+- A cor atual é restaurada ao abrir o Stream Deck; o painel de Salvar favorito lista e remove favoritos.
+- A simulação só existe com `AURADECK_PROVIDER=simulation`; o plugin não inicia mais em simulação.
+- A Bridge passa a só ler o estado dos serviços. Removidos o diagnóstico COM, o Laboratório Aura e `npm run diagnose:asus`.
+
 ## 0.2.4
 
 - Catálogo com quatro dials e quatro teclas funcionais; diagnóstico COM e laboratório saem do catálogo.

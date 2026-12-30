@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { requestBridge } from "../src/controllers/asus-bridge-client.js";
+import { requestBridgeStatus } from "../src/controllers/asus-bridge-client.js";
 
 describe.runIf(process.platform === "win32")("ASUS bridge client", () => {
 	let server: Server | undefined;
@@ -28,39 +28,30 @@ describe.runIf(process.platform === "win32")("ASUS bridge client", () => {
 		return name;
 	}
 
-	it("returns the typed result", async () => {
-		const pipe = await serve((method) => JSON.stringify({ id: method, ok: true, result: { methods: [method] } }));
+	it("returns the service states", async () => {
+		const services = [{ name: "GameSDK Service", state: "running", pid: 42 }];
+		const pipe = await serve(() => JSON.stringify({ id: "status", ok: true, result: { bridgeVersion: "1", services } }));
 
-		await expect(requestBridge("getCapabilities", pipe)).resolves.toEqual({ methods: ["getCapabilities"] });
+		await expect(requestBridgeStatus(pipe)).resolves.toMatchObject({ services });
 	});
 
 	it.each([
-		["a bridge error", '{"id":"getStatus","ok":false,"error":{"code":"x","message":"falhou"}}', "falhou"],
-		["a mismatched id", '{"id":"other","ok":true,"result":{}}', "Invalid"],
-		["malformed JSON", "{", "Invalid"],
+		["a bridge error", '{"id":"status","ok":false,"error":{"code":"x","message":"falhou"}}', "falhou"],
+		["a mismatched id", '{"id":"other","ok":true,"result":{}}', "inválida"],
+		["malformed JSON", "{", "inválida"],
 	])("rejects %s", async (_name, response, message) => {
 		const pipe = await serve(() => response);
 
-		await expect(requestBridge("getStatus", pipe)).rejects.toThrow(message);
+		await expect(requestBridgeStatus(pipe)).rejects.toThrow(message);
 	});
 
 	it("times out when the bridge does not answer", async () => {
 		const pipe = await serve(() => undefined);
 
-		await expect(requestBridge("getStatus", pipe, 100)).rejects.toThrow("timed out");
+		await expect(requestBridgeStatus(pipe, 100)).rejects.toThrow("a tempo");
 	});
 
 	it("rejects when the bridge is absent", async () => {
-		await expect(requestBridge("getStatus", "auradeck.vitest.absent", 100)).rejects.toThrow();
-	});
-
-	it("can request status after a bridge error without changing the RGB session", async () => {
-		let ready = false;
-		const pipe = await serve((method) => ready
-			? JSON.stringify({ id: method, ok: true, result: { service: { state: "running" } } })
-			: JSON.stringify({ id: method, ok: false, error: { code: "busy", message: "indisponível" } }));
-		await expect(requestBridge("getStatus", pipe)).rejects.toThrow("indisponível");
-		ready = true;
-		await expect(requestBridge("getStatus", pipe)).resolves.toMatchObject({ service: { state: "running" } });
+		await expect(requestBridgeStatus("auradeck.vitest.absent", 100)).rejects.toThrow();
 	});
 });

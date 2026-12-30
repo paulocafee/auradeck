@@ -7,12 +7,11 @@ describe("SimulatedRgbProvider", () => {
 		const provider = new SimulatedRgbProvider();
 		const input = { red: 10, green: 20, blue: 30 };
 
-		const confirmed = await provider.setColor(input);
+		await provider.setColor(input);
 		input.red = 200;
 
 		expect(provider.simulated).toBe(true);
-		expect(confirmed).toEqual({ red: 10, green: 20, blue: 30 });
-		expect(await provider.getColor()).toEqual({ red: 10, green: 20, blue: 30 });
+		expect(provider.color).toEqual({ red: 10, green: 20, blue: 30 });
 	});
 
 	it("rejects out-of-range channels", async () => {
