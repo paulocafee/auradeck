@@ -1,13 +1,15 @@
 /* Panel shared by every action. Values are only inserted as text. */
 const byId = (id) => document.getElementById(id);
 const HUE = "com.auradeck.plugin.test-encoder";
+const DIAL = ["liveSection", "stepSection"];
 const SECTIONS = {
-	"com.auradeck.plugin.color": "colorSection",
-	"com.auradeck.plugin.test-keypad": "favoriteSection",
-	"com.auradeck.plugin.save-favorite": "saveSection",
-	"com.auradeck.plugin.saturation": "stepSection",
-	"com.auradeck.plugin.brightness": "stepSection",
-	[HUE]: "stepSection",
+	"com.auradeck.plugin.color": ["colorSection"],
+	"com.auradeck.plugin.test-keypad": ["favoriteSection"],
+	"com.auradeck.plugin.save-favorite": ["saveSection"],
+	"com.auradeck.plugin.favorites": ["liveSection"],
+	"com.auradeck.plugin.saturation": DIAL,
+	"com.auradeck.plugin.brightness": DIAL,
+	[HUE]: DIAL,
 };
 const PALETTE = ["#FF0000", "#FF6400", "#FFD000", "#00FF00", "#00FFFF", "#0000FF", "#8000FF", "#FF0080", "#FFFFFF"];
 const MAX_STEP = 50;
@@ -70,7 +72,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 		button.title = hex;
 		button.style.backgroundColor = hex;
 	}
-	if (SECTIONS[action]) byId(SECTIONS[action]).hidden = false;
+	for (const section of SECTIONS[action] ?? []) byId(section).hidden = false;
 	showColor(isHex(settings.color) ? settings.color : PALETTE[0]);
 	showStep(Math.min(MAX_STEP, Math.max(1, Math.round(Number(settings.step ?? 5)) || 5)));
 	byId("colorName").value = settings.name ?? "";
@@ -82,7 +84,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 	byId("step").addEventListener("input", () => showStep(Number(byId("step").value)));
 	byId("step").addEventListener("change", () => save({ step: Number(byId("step").value) }));
 	byId("favorite").addEventListener("change", () => save({ favorite: byId("favorite").value }));
-	byId("live").addEventListener("change", () => command({ command: "setLive", enabled: byId("live").value === "turn" }));
+	byId("live").addEventListener("change", () => command({ command: "setLive", enabled: byId("live").checked }));
 	byId("remove").addEventListener("click", () => {
 		if (byId("saved").value) command({ command: "removeFavorite", hex: byId("saved").value });
 	});
@@ -94,7 +96,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 	socket.addEventListener("message", (event) => {
 		const { event: name, payload } = JSON.parse(event.data);
 		if (name !== "sendToPropertyInspector" || payload.event !== "panel") return;
-		byId("live").value = payload.live === true ? "turn" : "press";
+		byId("live").checked = payload.live === true;
 		byId("message").textContent = payload.message;
 		const items = payload.favorites.map(({ hex, name: label }) => ({ hex, label: label === hex ? hex : `${label} (${hex})` }));
 		fill(byId("saved"), items, "");

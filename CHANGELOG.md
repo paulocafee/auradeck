@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Teclas com a cor escolhida no fundo: gota na **Cor fixa**, estrela no favorito. As imagens vão em base64, porque o Stream Deck não mostrava o SVG puro.
+- Ícones novos para todas as ações, no lugar dos círculos roxos com letras.
+- Removida a tecla **Aplicar cor**; clicar em um dial aplica a prévia.
+- **Aplicar ao girar** é uma caixa de seleção e só aparece no painel dos dials.
+- Favoritos, cor e opções também ficam em `%LOCALAPPDATA%\AuraDeck\settings.json`, porque o Stream Deck os apaga ao trocar a versão do plugin.
+
 ## 0.6.1
 
 - Corrige a tela preta dos dials: o Stream Deck recusa SVG puro na touch strip, então as imagens vão em base64. Texto, valor e barra agora são nativos.

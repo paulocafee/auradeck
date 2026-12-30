@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -11,10 +11,12 @@ vi.mock("@elgato/streamdeck", () => ({ default: { logger: { info: vi.fn(), error
 import { FileLog } from "../src/controllers/diagnostic-log.js";
 import { Panel } from "../src/controllers/panel.js";
 import { RgbController } from "../src/controllers/rgb-controller.js";
+import { SettingsBackup } from "../src/controllers/settings-backup.js";
 import { FavoriteStore } from "../src/favorites/favorite-store.js";
 import { SimulatedRgbProvider } from "../src/rgb/simulated-rgb-provider.js";
 
 class Element {
+	public checked = false;
 	public children: Element[] = [];
 	public className = "";
 	public readonly handlers = new Map<string, () => void>();
@@ -83,6 +85,8 @@ describe("shared panel page", () => {
 	it("shows the step while sliding and saves it on release", () => {
 		const { get, sent } = open("saturation", { step: 10 });
 		expect(get("stepValue").textContent).toBe("+/- 10 %");
+		expect([get("liveSection").hidden, get("stepSection").hidden]).toEqual([false, false]);
+		expect([open("favorites").get("liveSection").hidden, open("favorites").get("stepSection").hidden]).toEqual([false, true]);
 		const before = sent.length;
 		get("step").value = "25";
 		get("step").fire("input");
@@ -96,13 +100,14 @@ describe("shared panel page", () => {
 	it("chooses a favorite and keeps a deleted one visible", () => {
 		const { get, receive, sent } = open("test-keypad", { favorite: "#0000FF" });
 		receive(REPLY);
-		expect(get("live").value).toBe("turn");
+		expect(get("live").checked).toBe(true);
+		expect(get("liveSection").hidden).toBe(true);
 		expect(get("favorite").children.map(({ textContent }) => textContent)).toEqual(["O que estiver selecionado no dial", "Vermelho (#FF0000)", "#0000FF (excluído)"]);
 		expect(get("favorite").value).toBe("#0000FF");
 		get("favorite").value = "#FF0000";
 		get("favorite").fire("change");
 		expect(sent.at(-1)!.payload).toEqual({ favorite: "#FF0000" });
-		get("live").value = "press";
+		get("live").checked = false;
 		get("live").fire("change");
 		expect(sent.at(-1)).toMatchObject({ event: "sendToPlugin", payload: { command: "setLive", enabled: false } });
 	});
@@ -123,6 +128,26 @@ describe("panel commands", () => {
 		expect(removed?.favorites).toHaveLength(4);
 		expect(removed?.message).toBe("Favorito excluído.");
 		for (const unknown of [null, "x", { command: "other" }]) expect(await panel.handle(unknown)).toBeUndefined();
+	});
+});
+
+describe("settings copy", () => {
+	it("restores what Stream Deck erased and never hides newer values", async () => {
+		const folder = await mkdtemp(join(tmpdir(), "auradeck-settings-"));
+		try {
+			const onError = vi.fn();
+			const backup = new SettingsBackup(onError, join(folder, "AuraDeck", "settings.json"));
+			expect(await backup.complete({ live: true })).toEqual({ live: true });
+			await backup.save({ favorites: [{ hex: "#000001", name: "Um" }], live: true });
+			expect(await backup.complete({})).toEqual({ favorites: [{ hex: "#000001", name: "Um" }], live: true });
+			expect(await backup.complete({ live: false })).toMatchObject({ live: false });
+			expect(onError).not.toHaveBeenCalled();
+			await writeFile(join(folder, "AuraDeck", "settings.json"), "{");
+			expect(await backup.complete({ live: true })).toEqual({ live: true });
+			expect(onError).toHaveBeenCalledOnce();
+		} finally {
+			await rm(folder, { force: true, recursive: true });
+		}
 	});
 });
 

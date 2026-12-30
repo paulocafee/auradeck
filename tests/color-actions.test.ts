@@ -7,7 +7,7 @@ vi.mock("@elgato/streamdeck", () => ({
 }));
 
 import { BrightnessDialAction, FavoriteDialAction, HueDialAction, readStep, SaturationDialAction } from "../src/actions/color-dial-actions.js";
-import { ApplyColorKeyAction, ApplyFavoriteKeyAction, FixedColorKeyAction, SaveFavoriteKeyAction } from "../src/actions/color-key-actions.js";
+import { ApplyFavoriteKeyAction, FixedColorKeyAction, SaveFavoriteKeyAction } from "../src/actions/color-key-actions.js";
 import { RgbController } from "../src/controllers/rgb-controller.js";
 import { FavoriteStore } from "../src/favorites/favorite-store.js";
 import type { Feedback } from "../src/ui/render.js";
@@ -31,8 +31,8 @@ async function place(action: Appearing, kind: "dial" | "key", settings = {}): Pr
 
 // Text of a key drawing, or every value of a dial with its icon decoded.
 const drawing = (control: Control): string => {
-	if (control.isKey()) return String(control.setImage.mock.lastCall?.[0]);
-	const { icon, ...rest } = control.setFeedback.mock.lastCall![0] as Feedback;
+	const { icon, ...rest } = control.isKey() ? { icon: String(control.setImage.mock.lastCall![0]) } : (control.setFeedback.mock.lastCall![0] as Feedback);
+	// Stream Deck does not show plain SVG text.
 	expect(icon).toMatch(/^data:image\/svg\+xml;base64,/);
 	return JSON.stringify(rest) + Buffer.from(icon.split(",")[1]!, "base64").toString();
 };
@@ -129,6 +129,20 @@ describe("keys", () => {
 		await vi.waitFor(() => expect(drawing(control)).toContain("stroke-width=\"6\""));
 	});
 
+	it("fills the key with the chosen color as soon as the panel changes it", async () => {
+		const { rgb } = setup();
+		const action = new FixedColorKeyAction(rgb);
+		const control = await place(action, "key");
+		expect(drawing(control)).toContain('stop-color="#FF0000"');
+		action.onDidReceiveSettings(event(control, { settings: { color: "#8000FF" } }));
+		await vi.waitFor(() => expect(drawing(control)).toContain('stop-color="#8000FF"'));
+		expect(drawing(control)).not.toContain("</text>");
+		const favorite = new ApplyFavoriteKeyAction(rgb, new FavoriteStore());
+		const other = await place(favorite, "key");
+		favorite.onDidReceiveSettings(event(other, { settings: { favorite: "#00FFFF" } }));
+		await vi.waitFor(() => expect(drawing(other)).toContain('stop-color="#00FFFF"'));
+	});
+
 	it("applies a fixed favorite, even a deleted one, or the one on the dial", async () => {
 		const { rgb } = setup();
 		const favorites = new FavoriteStore();
@@ -141,16 +155,6 @@ describe("keys", () => {
 		favorites.move(1);
 		await action.onKeyDown(event(await place(action, "key")));
 		expect(rgb.snapshot.hex).toBe("#00FF00");
-	});
-
-	it("confirms the color shown on the dials", async () => {
-		const { rgb, setColor } = setup();
-		const action = new ApplyColorKeyAction(rgb);
-		const control = await place(action, "key");
-		void rgb.adjust("hue", 240);
-		await vi.waitFor(() => expect(drawing(control)).toContain("APLICAR"));
-		await action.onKeyDown(event(control));
-		expect(setColor).toHaveBeenLastCalledWith({ red: 0, green: 0, blue: 255 });
 	});
 
 	it("saves the shown color and reports persistence errors", async () => {
@@ -170,7 +174,7 @@ describe("keys", () => {
 
 	it("collapses fast changes and does not redraw an unchanged key", async () => {
 		const { rgb } = setup();
-		const control = await place(new ApplyColorKeyAction(rgb), "key");
+		const control = await place(new SaveFavoriteKeyAction(rgb, new FavoriteStore()), "key");
 		for (let turn = 0; turn < 100; turn++) void rgb.adjust("hue", 1);
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(control.setImage).toHaveBeenCalledTimes(2);

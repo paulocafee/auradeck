@@ -12,7 +12,7 @@ import { logError } from "../controllers/diagnostic-log.js";
 import type { RgbController } from "../controllers/rgb-controller.js";
 import type { FavoriteStore } from "../favorites/favorite-store.js";
 import { Painter } from "../ui/painter.js";
-import { describeProblem, isOnDevices, type KeyView, renderKey } from "../ui/render.js";
+import { describeProblem, encodeSvg, isOnDevices, type KeyView, renderKey } from "../ui/render.js";
 import { hexToRgb, rgbToHex } from "../utils/color.js";
 
 export type KeySettings = { color?: string; favorite?: string; name?: string };
@@ -82,7 +82,7 @@ abstract class ColorKey extends SingletonAction<KeySettings> {
 		this.painter.paint(
 			key.id,
 			() => renderKey({ status: describeProblem(this.rgb.snapshot), ...this.view(this.settings.get(key.id) ?? {}, key.id) }),
-			(image) => key.setImage(image),
+			(image) => key.setImage(encodeSvg(image)),
 		);
 	}
 }
@@ -98,23 +98,7 @@ export class FixedColorKeyAction extends ColorKey {
 
 	protected view({ color, name }: KeySettings): KeyView {
 		const hex = readHex(color) ?? DEFAULT_COLOR;
-		return { active: isOnDevices(this.rgb.snapshot, hex), caption: name?.trim() || hex, hex };
-	}
-}
-
-/**
- * Confirms the color shown on the dials.
- */
-@action({ UUID: "com.auradeck.plugin.apply-color" })
-export class ApplyColorKeyAction extends ColorKey {
-	protected press(): Promise<boolean> {
-		return this.rgb.apply();
-	}
-
-	protected view(): KeyView {
-		const { snapshot } = this.rgb;
-		const { hex, pending } = snapshot;
-		return { active: isOnDevices(snapshot, hex), caption: pending ? "APLICAR" : hex, hex, icon: "check" };
+		return { active: isOnDevices(this.rgb.snapshot, hex), caption: name?.trim() ?? "", hex, icon: "drop" };
 	}
 }
 

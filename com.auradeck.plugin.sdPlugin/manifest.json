@@ -5,12 +5,12 @@
       "Controllers": [
         "Keypad"
       ],
-      "Icon": "imgs/actions/controls/palette",
+      "Icon": "imgs/actions/controls/color",
       "Name": "Cor fixa",
       "PropertyInspectorPath": "ui/panel.html",
       "States": [
         {
-          "Image": "imgs/actions/controls/palette-key",
+          "Image": "imgs/actions/controls/color-key",
           "ShowTitle": false
         }
       ],
@@ -48,22 +48,6 @@
       ],
       "Tooltip": "Salva nos favoritos a cor que está nos dials.",
       "UUID": "com.auradeck.plugin.save-favorite"
-    },
-    {
-      "Controllers": [
-        "Keypad"
-      ],
-      "Icon": "imgs/actions/controls/color",
-      "Name": "Aplicar cor",
-      "States": [
-        {
-          "Image": "imgs/actions/controls/color-key",
-          "ShowTitle": false
-        }
-      ],
-      "Tooltip": "Aplica a cor que está nos dials.",
-      "UUID": "com.auradeck.plugin.apply-color",
-      "PropertyInspectorPath": "ui/panel.html"
     },
     {
       "Controllers": [
@@ -187,5 +171,5 @@
     "MinimumVersion": "7.1"
   },
   "UUID": "com.auradeck.plugin",
-  "Version": "0.6.1.0"
+  "Version": "0.7.0.0"
 }

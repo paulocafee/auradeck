@@ -44,7 +44,7 @@ export type KeyView = {
 	readonly active?: boolean;
 	readonly caption: string;
 	readonly hex: string;
-	readonly icon?: "check" | "plus" | "star";
+	readonly icon: "check" | "drop" | "plus" | "star";
 	readonly status?: Status | undefined;
 };
 
@@ -156,11 +156,11 @@ function center(hex: string, radius: number): string {
 }
 
 /**
- * Encodes a drawing for the touch strip: Stream Deck refuses plain SVG there, unlike on keys.
+ * Encodes a drawing. Stream Deck does not show plain SVG text, on keys or on the touch strip.
  * @param drawing SVG text.
  * @returns Data URI.
  */
-function encode(drawing: string): string {
+export function encodeSvg(drawing: string): string {
 	return `data:image/svg+xml;base64,${Buffer.from(drawing).toString("base64")}`;
 }
 
@@ -202,7 +202,7 @@ export function renderDial(view: DialView): Feedback {
 	// The color on the devices stays visible beside the preview.
 	const applied = pending ? `<circle cx="94" cy="94" r="15" fill="${targetHex}" stroke="#FFFFFF" stroke-width="4"/>` : "";
 	return {
-		icon: encode(svg(112, 112, "", channelIcon(channel, snapshot) + applied)),
+		icon: encodeSvg(svg(112, 112, "", channelIcon(channel, snapshot) + applied)),
 		indicator: { bar_bg_c: scale(channelColors(channel, hsv)), value: Math.round(channel === "hue" ? hsv.hue / 3.6 : hsv[channel]) },
 		title: title(label, describeColor(snapshot, hex)),
 		value: { color: "#FFFFFF", value: channel === "hue" ? `${Math.round(hsv.hue) % 360}°` : `${Math.round(hsv[channel])}%` },
@@ -220,15 +220,16 @@ export function renderFavorites(view: FavoriteView): Feedback {
 	const size = 360 / hexes.length;
 	const ring = hexes.length === 1 ? "" : hexes.map((hex, item) => arc(item * size, (item + 1) * size - Math.min(4, size / 4), item === index ? 45 : 43, hex, item === index ? 20 : 10)).join("");
 	return {
-		icon: encode(svg(112, 112, "", ring + center(selected, 25))),
+		icon: encodeSvg(svg(112, 112, "", ring + center(selected, 25))),
 		indicator: { bar_bg_c: hexes.length === 1 ? selected : scale(hexes), value: hexes.length === 1 ? 50 : Math.round((index / (hexes.length - 1)) * 100) },
 		title: title(shorten(name, 11), status),
 		value: { color: "#FFFFFF", value: `${index + 1}/${hexes.length}` },
 	};
 }
 
-const ICONS: Record<NonNullable<KeyView["icon"]>, (color: string) => string> = {
+const ICONS: Record<KeyView["icon"], (color: string) => string> = {
 	check: (color) => `<path d="M50 60 L66 76 L96 42" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>`,
+	drop: (color) => `<path d="M72 20 C84 38 98 50 98 66 A26 26 0 0 1 46 66 C46 50 60 38 72 20 Z" fill="${color}"/>`,
 	plus: (color) => `<path d="M72 34 V82 M48 58 H96" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round"/>`,
 	star: (color) => `<path d="M72 28 L81 48 L103 50 L86 65 L91 87 L72 75 L53 87 L58 65 L41 50 L63 48 Z" fill="${color}"/>`,
 };
@@ -247,8 +248,9 @@ export function renderKey(view: KeyView): string {
 	return svg(144, 144, gradient("fill", [mix(color, WHITE, 0.18), hex, mix(color, BLACK, 0.25)], true),
 		`<rect width="144" height="144" rx="18" fill="url(#fill)"/>`
 		+ (active ? `<rect x="6" y="6" width="132" height="132" rx="14" fill="none" stroke="${ink}" stroke-width="6"/>` : "")
-		+ (icon ? ICONS[icon](ink) : "")
+		// Without a caption the icon takes the middle of the key.
+		+ `<g transform="translate(0 ${label || status ? 0 : 15})">${ICONS[icon](ink)}</g>`
 		+ (status
 			? `<rect x="0" y="102" width="144" height="42" fill="#101014"/>` + text(status.text, 72, 129, status.text.length > 13 ? 14 : 16, status.color, { anchor: "middle" })
-			: text(label, 72, icon ? 122 : 82, size, ink, { anchor: "middle" })));
+			: label && text(label, 72, 122, size, ink, { anchor: "middle" })));
 }

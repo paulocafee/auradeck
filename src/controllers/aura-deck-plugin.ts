@@ -11,7 +11,6 @@ import {
 	SaturationDialAction,
 } from "../actions/color-dial-actions.js";
 import {
-	ApplyColorKeyAction,
 	ApplyFavoriteKeyAction,
 	FixedColorKeyAction,
 	SaveFavoriteKeyAction,
@@ -26,6 +25,7 @@ import { ColorFile } from "./color-file.js";
 import { logError, logInfo, startFileLog } from "./diagnostic-log.js";
 import { Panel } from "./panel.js";
 import { RgbController } from "./rgb-controller.js";
+import { SettingsBackup } from "./settings-backup.js";
 import { type GlobalSettings, SettingsStore } from "./settings-store.js";
 
 // Right after Windows starts, ASUS may still be detecting the components.
@@ -44,6 +44,7 @@ const SIMULATED = process.env.AURADECK_PROVIDER === "simulation";
 export class AuraDeckPlugin {
 	private acceptedAt = 0;
 	private readonly asus = new AsusRestProvider(undefined, undefined, (message) => logInfo(`ASUS REST: ${message}`));
+	private readonly backup = new SettingsBackup((error) => logError(`Cópia das configurações: ${String(error)}`));
 	private readonly bridge = new BridgeMonitor(logInfo);
 	private readonly colorFile = new ColorFile(undefined, (error) => logError(`Arquivo de cor não gravado: ${String(error)}`));
 	private readonly favorites = new FavoriteStore((favorites) => this.settings.update({ favorites }));
@@ -65,8 +66,11 @@ export class AuraDeckPlugin {
 		(autoConnect): Promise<void> => this.settings.update({ autoConnect }),
 	);
 	private readonly settings = new SettingsStore(
-		(): Promise<GlobalSettings> => streamDeck.settings.getGlobalSettings(),
-		(settings): Promise<void> => streamDeck.settings.setGlobalSettings(settings as Parameters<typeof streamDeck.settings.setGlobalSettings>[0]),
+		async (): Promise<GlobalSettings> => this.backup.complete(await streamDeck.settings.getGlobalSettings()),
+		async (settings): Promise<void> => {
+			await streamDeck.settings.setGlobalSettings(settings as Parameters<typeof streamDeck.settings.setGlobalSettings>[0]);
+			await this.backup.save(settings);
+		},
 	);
 
 	/**
@@ -80,7 +84,6 @@ export class AuraDeckPlugin {
 		this.bridge.start();
 		for (const registered of [
 			new FixedColorKeyAction(this.rgb),
-			new ApplyColorKeyAction(this.rgb),
 			new ApplyFavoriteKeyAction(this.rgb, this.favorites),
 			new SaveFavoriteKeyAction(this.rgb, this.favorites),
 			new HueDialAction(this.rgb),
