@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+	<meta charset="utf-8">
+	<title>Diagnóstico ASUS</title>
+	<style>
+		body { background: #2d2d2d; color: #ccc; font: 12px "Segoe UI", sans-serif; margin: 8px 12px; }
+		button { margin: 4px 4px 4px 0; padding: 4px 10px; }
+		pre { white-space: pre-wrap; }
+		#confirm { border: 1px solid #d9a400; padding: 8px; }
+	</style>
+</head>
+<body>
+	<p>Bridge: <strong id="connection">consultando…</strong></p>
+	<p>Aura SDK: <span id="sdk">—</span></p>
+	<p>Serviço: <span id="service">—</span></p>
+
+	<button id="prepare">Iniciar diagnóstico…</button>
+	<button id="report">Ver último relatório</button>
+
+	<div id="confirm" hidden>
+		<p id="warning"></p>
+		<label><input type="checkbox" id="accept"> Entendo o aviso e quero executar uma vez.</label><br>
+		<button id="run" disabled>Executar diagnóstico</button>
+		<button id="cancel">Cancelar</button>
+	</div>
+
+	<pre id="result" aria-live="polite"></pre>
+
+	<script src="asus-diagnostic.js"></script>
+</body>
+</html>

@@ -1,3 +1,11 @@
 logs/
 *.log
 *.map
+*.pdb
+bin/profile-monitor/
+imgs/actions/test/
+imgs/actions/encoder/
+ui/asus-diagnostic.html
+ui/asus-diagnostic.js
+ui/aura-lab.html
+ui/aura-lab.js

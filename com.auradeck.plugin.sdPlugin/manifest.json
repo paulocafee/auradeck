@@ -5,57 +5,168 @@
       "Controllers": [
         "Keypad"
       ],
-      "Icon": "imgs/actions/test/icon",
-      "Name": "Teste RGB",
+      "Icon": "imgs/actions/controls/connection",
+      "Name": "Conexão ASUS",
+      "PropertyInspectorPath": "ui/connection.html",
       "States": [
         {
-          "Image": "imgs/actions/test/key",
+          "Image": "imgs/actions/controls/connection-key",
           "TitleAlignment": "middle"
         }
       ],
-      "Tooltip": "Aplica e confirma uma cor RGB simulada.",
+      "Tooltip": "Conecta ao ASUS com segundo toque. Liberação desabilitada por segurança.",
+      "UUID": "com.auradeck.plugin.connection"
+    },
+    {
+      "Controllers": [
+        "Keypad"
+      ],
+      "Icon": "imgs/actions/controls/favorite",
+      "Name": "Aplicar favorito",
+      "States": [
+        {
+          "Image": "imgs/actions/controls/favorite-key",
+          "TitleAlignment": "middle"
+        }
+      ],
+      "Tooltip": "Aplica o favorito selecionado pelo dial de favoritos.",
       "UUID": "com.auradeck.plugin.test-keypad"
+    },
+    {
+      "Controllers": [
+        "Keypad"
+      ],
+      "Icon": "imgs/actions/controls/save",
+      "Name": "Salvar favorito",
+      "PropertyInspectorPath": "ui/save-favorite.html",
+      "States": [
+        {
+          "Image": "imgs/actions/controls/save-key",
+          "TitleAlignment": "middle"
+        }
+      ],
+      "Tooltip": "Salva a cor atual nos favoritos; configure o nome no painel.",
+      "UUID": "com.auradeck.plugin.save-favorite"
+    },
+    {
+      "Controllers": [
+        "Keypad"
+      ],
+      "Icon": "imgs/actions/controls/color",
+      "Name": "Aplicar cor",
+      "States": [
+        {
+          "Image": "imgs/actions/controls/color-key",
+          "TitleAlignment": "middle"
+        }
+      ],
+      "Tooltip": "Reaplica a cor compartilhada ao provider ativo.",
+      "UUID": "com.auradeck.plugin.apply-color"
     },
     {
       "Controllers": [
         "Encoder"
       ],
       "Encoder": {
-        "Icon": "imgs/actions/encoder/icon",
+        "Icon": "imgs/actions/controls/hue-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Seleciona a cor atual",
+          "Push": "Aplica a cor atual",
           "Rotate": "Ajusta o matiz"
         },
         "layout": "$B1"
       },
-      "Icon": "imgs/actions/encoder/icon-small",
-      "Name": "Seletor RGB",
+      "Icon": "imgs/actions/controls/hue",
+      "Name": "Matiz (Hue)",
       "States": [
         {
-          "Image": "imgs/actions/encoder/icon"
+          "Image": "imgs/actions/controls/hue-key"
         }
       ],
-      "Tooltip": "Ajusta uma cor HSV simulada usando o dial.",
+      "Tooltip": "Dial de matiz da cor compartilhada.",
       "UUID": "com.auradeck.plugin.test-encoder"
+    },
+    {
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "Icon": "imgs/actions/controls/saturation-key",
+        "StackColor": "#7C3AED",
+        "TriggerDescription": {
+          "Push": "Aplica a cor atual",
+          "Rotate": "Ajusta a saturação"
+        },
+        "layout": "$B1"
+      },
+      "Icon": "imgs/actions/controls/saturation",
+      "Name": "Saturação",
+      "States": [
+        {
+          "Image": "imgs/actions/controls/saturation-key"
+        }
+      ],
+      "Tooltip": "Dial de saturação da cor compartilhada.",
+      "UUID": "com.auradeck.plugin.saturation"
+    },
+    {
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "Icon": "imgs/actions/controls/brightness-key",
+        "StackColor": "#7C3AED",
+        "TriggerDescription": {
+          "Push": "Aplica a cor atual",
+          "Rotate": "Ajusta o brilho"
+        },
+        "layout": "$B1"
+      },
+      "Icon": "imgs/actions/controls/brightness",
+      "Name": "Brilho",
+      "States": [
+        {
+          "Image": "imgs/actions/controls/brightness-key"
+        }
+      ],
+      "Tooltip": "Dial de brilho da cor compartilhada.",
+      "UUID": "com.auradeck.plugin.brightness"
+    },
+    {
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "Icon": "imgs/actions/controls/favorites-key",
+        "StackColor": "#7C3AED",
+        "TriggerDescription": {
+          "Push": "Aplica o favorito",
+          "Rotate": "Navega nos favoritos"
+        },
+        "layout": "$B1"
+      },
+      "Icon": "imgs/actions/controls/favorites",
+      "Name": "Favoritos",
+      "States": [
+        {
+          "Image": "imgs/actions/controls/favorites-key"
+        }
+      ],
+      "Tooltip": "Navega e aplica cores favoritas.",
+      "UUID": "com.auradeck.plugin.favorites"
     }
   ],
   "Author": "AuraDeck",
   "Category": "AuraDeck",
   "CategoryIcon": "imgs/plugin/category-icon",
   "CodePath": "bin/plugin.js",
-  "Description": "Controle RGB experimental para Stream Deck + com provedor simulado.",
+  "Description": "Cor estática ASUS Aura e diagnóstico de categorias pelo Stream Deck +.",
   "Icon": "imgs/plugin/marketplace",
   "Name": "AuraDeck",
   "Nodejs": {
-    "Debug": "enabled",
     "Version": "24"
   },
   "OS": [
-    {
-      "MinimumVersion": "12",
-      "Platform": "mac"
-    },
     {
       "MinimumVersion": "10",
       "Platform": "windows"
@@ -66,5 +177,5 @@
     "MinimumVersion": "7.1"
   },
   "UUID": "com.auradeck.plugin",
-  "Version": "0.1.0.0"
+  "Version": "0.2.4.0"
 }

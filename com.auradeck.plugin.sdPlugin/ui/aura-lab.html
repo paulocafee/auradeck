@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+	<meta charset="utf-8">
+	<title>Laboratório Aura</title>
+	<style>
+		body { background: #2d2d2d; color: #ccc; font: 12px "Segoe UI", sans-serif; margin: 8px 12px; }
+		section { border: 1px solid #555; margin: 8px 0; padding: 4px 8px; }
+		h4 { margin: 4px 0; }
+		ul { padding-left: 16px; }
+		.badge { border-radius: 3px; color: #fff; font-size: 10px; padding: 1px 5px; text-transform: uppercase; }
+		.readOnly { background: #2563eb; }
+		.simulation { background: #7c3aed; }
+		.localExperiment { background: #b45309; }
+		.realControl { background: #b91c1c; }
+		#banner { border: 1px solid #d9a400; padding: 6px; }
+		.swatch { border: 1px solid #888; display: inline-block; height: 10px; margin-right: 3px; width: 10px; }
+	</style>
+</head>
+<body>
+	<p id="banner">Área experimental. Nenhum item desta tela controla a iluminação real.</p>
+	<p>Bridge: <strong id="bridge">consultando…</strong></p>
+	<p>Aura SDK: <span id="sdk">—</span></p>
+	<p>Serviço: <span id="service">—</span></p>
+	<p>Diagnóstico COM da Bridge (última consulta; não é a sessão REST): <span id="acquired">—</span></p>
+	<p>Estado atual do provider REST: <span id="restState">—</span></p>
+	<button id="refresh">Atualizar</button>
+	<section>
+		<h4>Monitor de perfil <span class="badge readOnly">Somente leitura</span></h4>
+		<div>Estado: <span id="monitorStatus">—</span></div>
+		<div>Última gravação: <span id="monitorWritten">—</span></div>
+		<div>Cor detectada (script): <span id="monitorColor">—</span></div>
+		<div>Última mudança de cor: <span id="monitorChange">—</span></div>
+		<ul id="monitorDevices" aria-live="polite"></ul>
+	</section>
+	<div id="sections" aria-live="polite"></div>
+	<script src="aura-lab.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+# Changelog
+
+## 0.2.4
+
+- Catálogo com quatro dials e quatro teclas funcionais; diagnóstico COM e laboratório saem do catálogo.
+- Favoritos nomeados e persistentes, aplicação da seleção sem avanço e tecla para reaplicar a cor atual.
+- Registra tentativas REST e distingue recusas ASUS, HTTP, transporte e timeout; conexão TCP recusada permite nova tentativa manual.
+- Mantém lote REST e liberação desabilitada.
+
+## 0.2.3
+
+- Distingue a recusa ASUS 13 de timeout: não presume aquisição e permite nova tentativa manual após recuperação.
+- Distingue o diagnóstico COM da Bridge da sessão REST no laboratório.
+- Registra toques, transições, HTTP, códigos ASUS e o resultado agregado dos comandos.
+
+## 0.2.2
+
+- Diagnóstico REST por categoria e cor, preparado e confirmado individualmente no painel, serializado com os dials.
+- Indicação separada de aquisição, envio e aceitação.
+- Preserva o lote normal Motherboard/VGA/Dram e mantém a liberação REST desabilitada.
+
+## 0.2.1
+
+- Remove a categoria de fita dos comandos e desabilita a liberação REST após falha do serviço.
+- Serializa a aquisição e bloqueia novas tentativas após falha de sessão até reinício manual.
+- Diagnóstico informa serviços, disponibilidade TCP, tempo, resposta e distinção entre aceitação e validação visual.
+
+## 0.2.0
+
+- Controle real opcional pela API oficial ASUS Aura Ready Game SDK (REST), com conexão e liberação confirmadas por dois toques.
+- Estado HSV único compartilhado; dials de Saturação, Brilho e Favoritos além do Matiz.
+- Favoritos persistentes; teclas para aplicar, salvar e remover.
+- Escritas serializadas e coalescidas, timeouts e retorno identificado à simulação em caso de falha.
+- Manifesto somente para Windows.
+
+## 0.1.0
+
+- Base do plugin, provider simulado, diagnóstico ASUS somente consulta.

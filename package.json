@@ -1,6 +1,6 @@
 {
   "name": "auradeck",
-  "version": "0.1.0",
+  "version": "0.2.4",
   "description": "Stream Deck + plugin for controlling RGB color through a replaceable provider.",
   "license": "UNLICENSED",
   "author": "AuraDeck",
@@ -11,13 +11,20 @@
   },
   "scripts": {
     "build": "rollup -c",
+    "build:bridge": "dotnet publish src/asus-bridge -c Release -r win-x64 --self-contained false -p:DebugType=none -o com.auradeck.plugin.sdPlugin/bin/aura-bridge",
+    "test:bridge": "dotnet test tests/AsusBridge.Tests",
+    "test:lab": "dotnet test tests/XmlProfileLab.Tests",
+    "lab:xml": "dotnet run --project src/xml-profile-lab -c Release --",
+    "lab:monitor": "dotnet run --project src/profile-monitor -c Release --",
+    "build:monitor": "dotnet publish src/profile-monitor -c Release -r win-x64 --self-contained false -p:DebugType=none -o com.auradeck.plugin.sdPlugin/bin/profile-monitor",
+    "diagnose:asus": "node scripts/diagnose-asus.mjs",
     "watch": "rollup -c -w --watch.onEnd=\"streamdeck restart com.auradeck.plugin\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "test:watch": "vitest",
     "validate": "streamdeck validate com.auradeck.plugin.sdPlugin --no-update-check",
-    "package": "npm run build && streamdeck pack com.auradeck.plugin.sdPlugin --output dist --force --no-update-check --no-file-list"
+    "package": "npm run build && npm run build:bridge && streamdeck pack com.auradeck.plugin.sdPlugin --output dist --force --no-update-check --no-file-list && node scripts/name-package.mjs"
   },
   "keywords": [
     "elgato",

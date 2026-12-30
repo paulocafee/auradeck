@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+	<meta charset="utf-8">
+	<title>Conexão ASUS</title>
+	<style>
+		body { background: #2d2d2d; color: #ccc; font: 12px "Segoe UI", sans-serif; margin: 8px 12px; }
+		ul { padding-left: 16px; }
+		#banner { border: 1px solid #d9a400; padding: 6px; }
+		#swatch { border: 1px solid #888; display: inline-block; height: 10px; margin-right: 4px; width: 10px; }
+	</style>
+</head>
+<body>
+	<p id="banner">Pressione duas vezes para conectar e aplicar a cor. O efeito atual pode ser substituído.
+		Liberação desabilitada: a operação ASUS derrubou o GameSDK Service. Para recuperar, reinicie o Windows ou o serviço manualmente e reaplique o efeito no Armoury Crate.</p>
+	<p>Modo: <strong id="mode">consultando…</strong></p>
+	<p>Cor: <span id="swatch"></span><span id="color">—</span></p>
+	<p>Última operação: <span id="operation">—</span></p>
+	<p>Erro/aviso: <span id="message">—</span></p>
+	<p>Aquisição: <span id="acquisition">—</span> · Última resposta: <span id="response">—</span></p>
+	<details><summary>Informações técnicas e diagnóstico por categoria</summary>
+	<p>Bridge: <span id="bridge">—</span> · LightingService: <span id="service">—</span></p>
+	<p>GameSDK Service: <span id="gameService">—</span> · REST: <span id="rest">—</span></p>
+	<button id="refresh" type="button">Atualizar diagnóstico</button>
+	<h4>Destinos</h4>
+	<ul id="categories"></ul>
+	<p>Conectar levou cerca de 30 segundos no teste anterior. Aceitação da API não confirma alteração física.</p>
+	<h4>Diagnóstico individual — requer conexão ASUS</h4>
+	<p>Um comando pode afetar mais de um componente. Escolha categoria e cor; confirme o envio em seguida. A validação visual é manual.</p>
+	<label for="category">Categoria</label>
+	<select id="category">
+		<option value="Motherboard">Motherboard</option>
+		<option value="Motherboard_LED_Strip">Motherboard_LED_Strip (header não comprovado)</option>
+		<option value="VGA">VGA</option>
+		<option value="Dram">Dram</option>
+	</select>
+	<label for="testColor">Cor de teste</label><input id="testColor" type="color" value="#ff8000">
+	<button id="prepareCategory" type="button">Preparar envio</button>
+	<button id="confirmCategory" type="button" disabled>Confirmar envio</button>
+	<p id="categoryStatus">Nenhum diagnóstico enviado.</p>
+	</details>
+	<script src="connection.js"></script>
+</body>
+</html>

@@ -7,6 +7,16 @@ dist/
 *.streamDeckPlugin
 com.auradeck.plugin.sdPlugin/bin/
 com.auradeck.plugin.sdPlugin/logs/
+src/asus-bridge/bin/
+src/asus-bridge/obj/
+tests/AsusBridge.Tests/bin/
+tests/AsusBridge.Tests/obj/
+src/xml-profile-lab/bin/
+src/xml-profile-lab/obj/
+tests/XmlProfileLab.Tests/bin/
+tests/XmlProfileLab.Tests/obj/
+src/profile-monitor/bin/
+src/profile-monitor/obj/
 
 # Environment and editor files
 .env

@@ -24,22 +24,3 @@ export const FAVORITE_COLORS: readonly FavoriteColor[] = FAVORITE_DEFINITIONS.ma
 		color: hexToRgb(color),
 	}),
 );
-
-/**
- * Selects the favorite following the supplied index.
- * @param index Current favorite index.
- * @returns The next favorite and its index.
- */
-export function nextFavorite(index: number): { favorite: FavoriteColor; index: number } {
-	if (!Number.isInteger(index)) {
-		throw new TypeError("Favorite index must be an integer.");
-	}
-
-	const nextIndex = (index + 1) % FAVORITE_COLORS.length;
-	const favorite = FAVORITE_COLORS[nextIndex];
-	if (favorite === undefined) {
-		throw new Error("No favorite colors are configured.");
-	}
-
-	return { favorite, index: nextIndex };
-}
