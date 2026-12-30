@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Actions": [
+    {
+      "Controllers": [
+        "Keypad"
+      ],
+      "Icon": "imgs/actions/test/icon",
+      "Name": "Teste RGB",
+      "States": [
+        {
+          "Image": "imgs/actions/test/key",
+          "TitleAlignment": "middle"
+        }
+      ],
+      "Tooltip": "Aplica e confirma uma cor RGB simulada.",
+      "UUID": "com.auradeck.plugin.test-keypad"
+    },
+    {
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "Icon": "imgs/actions/encoder/icon",
+        "StackColor": "#7C3AED",
+        "TriggerDescription": {
+          "Push": "Seleciona a cor atual",
+          "Rotate": "Ajusta o matiz"
+        },
+        "layout": "$B1"
+      },
+      "Icon": "imgs/actions/encoder/icon-small",
+      "Name": "Seletor RGB",
+      "States": [
+        {
+          "Image": "imgs/actions/encoder/icon"
+        }
+      ],
+      "Tooltip": "Ajusta uma cor HSV simulada usando o dial.",
+      "UUID": "com.auradeck.plugin.test-encoder"
+    }
+  ],
+  "Author": "AuraDeck",
+  "Category": "AuraDeck",
+  "CategoryIcon": "imgs/plugin/category-icon",
+  "CodePath": "bin/plugin.js",
+  "Description": "Controle RGB experimental para Stream Deck + com provedor simulado.",
+  "Icon": "imgs/plugin/marketplace",
+  "Name": "AuraDeck",
+  "Nodejs": {
+    "Debug": "enabled",
+    "Version": "24"
+  },
+  "OS": [
+    {
+      "MinimumVersion": "12",
+      "Platform": "mac"
+    },
+    {
+      "MinimumVersion": "10",
+      "Platform": "windows"
+    }
+  ],
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "UUID": "com.auradeck.plugin",
+  "Version": "0.1.0.0"
+}
