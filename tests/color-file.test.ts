@@ -36,14 +36,15 @@ describe("color file", () => {
 	it("receives only accepted colors, including repeated ones", async () => {
 		const onAccepted = vi.fn();
 		const setColor = vi.fn(async () => {});
-		const rgb = new RgbController({ simulated: false, connect: async (): Promise<"new"> => "new", setCategoryColor: async (): Promise<void> => {}, setColor }, { minIntervalMs: 0, onAccepted });
-		await rgb.applyRgb(RED);
+		const rgb = new RgbController({ simulated: false, connect: async (): Promise<"new"> => "new", setColor }, { minIntervalMs: 0, onAccepted });
+		void rgb.adjust("hue", 0);
 		expect(onAccepted).not.toHaveBeenCalled();
 		await rgb.connect();
 		await rgb.apply();
 		expect(onAccepted.mock.calls).toEqual([[RED], [RED]]);
 		setColor.mockRejectedValueOnce(new Error("falhou"));
-		await rgb.applyRgb({ red: 0, green: 0, blue: 255 });
+		rgb.live = true;
+		await rgb.adjust("hue", 240);
 		expect(onAccepted).toHaveBeenCalledTimes(2);
 	});
 });

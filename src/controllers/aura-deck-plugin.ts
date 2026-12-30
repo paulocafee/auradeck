@@ -1,4 +1,6 @@
+import { stat } from "node:fs/promises";
 import { uptime } from "node:os";
+import { join } from "node:path";
 
 import streamDeck from "@elgato/streamdeck";
 
@@ -8,8 +10,12 @@ import {
 	HueDialAction,
 	SaturationDialAction,
 } from "../actions/color-dial-actions.js";
-import { ApplyColorKeyAction, ApplyFavoriteKeyAction, SaveFavoriteKeyAction } from "../actions/color-key-actions.js";
-import { ConnectionAction } from "../actions/connection-action.js";
+import {
+	ApplyColorKeyAction,
+	ApplyFavoriteKeyAction,
+	FixedColorKeyAction,
+	SaveFavoriteKeyAction,
+} from "../actions/color-key-actions.js";
 import { FavoriteStore } from "../favorites/favorite-store.js";
 import { AsusRestProvider, probeAsusRest } from "../rgb/asus-rest-provider.js";
 import { SimulatedRgbProvider } from "../rgb/simulated-rgb-provider.js";
@@ -17,30 +23,42 @@ import type { ServiceStatus } from "./asus-bridge-client.js";
 import { AutoConnect } from "./auto-connect.js";
 import { BridgeMonitor } from "./bridge-monitor.js";
 import { ColorFile } from "./color-file.js";
+import { logError, logInfo, startFileLog } from "./diagnostic-log.js";
+import { Panel } from "./panel.js";
 import { RgbController } from "./rgb-controller.js";
 import { type GlobalSettings, SettingsStore } from "./settings-store.js";
 
 // Right after Windows starts, ASUS may still be detecting the components.
 const BOOT_SETTLE_S = 60;
+// Checked every 10 s, so the session is never idle for more than about 40 s.
+const KEEP_ALIVE_MS = 30_000;
+const ARMOURY_FILE = join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "LightingService", "script", "LastScript.xml");
 const SERVICE_CHECK_MS = 10_000;
 const SAVE_COLOR_MS = 1000;
+const FAVORITES_VERSION = 2;
 const SIMULATED = process.env.AURADECK_PROVIDER === "simulation";
 
 /**
  * Configures and starts the AuraDeck Stream Deck plugin.
  */
 export class AuraDeckPlugin {
-	private readonly asus = new AsusRestProvider(undefined, undefined, (message) => this.log(`ASUS REST: ${message}`));
-	private readonly bridge = new BridgeMonitor((message) => this.log(message));
-	private readonly colorFile = new ColorFile(undefined, (error) => streamDeck.logger.warn(`Arquivo de cor não gravado: ${String(error)}`));
+	private acceptedAt = 0;
+	private readonly asus = new AsusRestProvider(undefined, undefined, (message) => logInfo(`ASUS REST: ${message}`));
+	private readonly bridge = new BridgeMonitor(logInfo);
+	private readonly colorFile = new ColorFile(undefined, (error) => logError(`Arquivo de cor não gravado: ${String(error)}`));
 	private readonly favorites = new FavoriteStore((favorites) => this.settings.update({ favorites }));
 	private readonly rgb = new RgbController(SIMULATED ? new SimulatedRgbProvider() : this.asus, {
-		log: (message): void => this.log(message),
+		log: logInfo,
 		...(SIMULATED ? {} : {
-			onAccepted: (color): void => void this.colorFile.publish(color),
+			onAccepted: (color): void => {
+				this.acceptedAt = Date.now();
+				void this.colorFile.publish(color);
+				this.session.authorize().catch((error: unknown) => logError(`Autorização não salva: ${String(error)}`));
+			},
 			readService: (): Promise<ServiceStatus | undefined> => this.bridge.readGameService(),
 		}),
 	});
+	private services = "";
 	private readonly session = new AutoConnect(
 		this.rgb,
 		probeAsusRest,
@@ -53,17 +71,18 @@ export class AuraDeckPlugin {
 
 	/**
 	 * Registers all actions before opening the Stream Deck connection.
-	 * Control is acquired without a key press only if the user authorized it before.
+	 * Control is acquired without a press only if the user applied a color in an earlier run.
 	 */
 	public start(): void {
 		streamDeck.logger.setLevel("info");
-		this.log(`Provider: ${SIMULATED ? "simulação" : "ASUS Aura"}`);
+		startFileLog();
+		logInfo(`AuraDeck iniciado. Provider: ${SIMULATED ? "simulação" : "ASUS Aura"}`);
 		this.bridge.start();
 		for (const registered of [
+			new FixedColorKeyAction(this.rgb),
 			new ApplyColorKeyAction(this.rgb),
 			new ApplyFavoriteKeyAction(this.rgb, this.favorites),
 			new SaveFavoriteKeyAction(this.rgb, this.favorites),
-			new ConnectionAction(this.rgb, this.asus, this.bridge, this.session),
 			new HueDialAction(this.rgb),
 			new SaturationDialAction(this.rgb),
 			new BrightnessDialAction(this.rgb),
@@ -71,40 +90,67 @@ export class AuraDeckPlugin {
 		]) {
 			streamDeck.actions.registerAction(registered);
 		}
-		void this.initialize().catch((error: unknown) => streamDeck.logger.error(`Falha ao iniciar: ${String(error)}`));
+		const panel = new Panel(this.rgb, this.favorites, this.settings);
+		streamDeck.ui.onSendToPlugin((ev) => {
+			void panel.handle(ev.payload)
+				.then((message) => message && streamDeck.ui.sendToPropertyInspector(message))
+				.catch(logError);
+		});
+		void this.initialize().catch((error: unknown) => logError(`Falha ao iniciar: ${String(error)}`));
+	}
+
+	// Repeating a color would undo a newer choice made in Armoury Crate.
+	private async armouryChangedLast(): Promise<boolean> {
+		const modified = await stat(ARMOURY_FILE).then(({ mtimeMs }) => mtimeMs, () => 0);
+		return modified > this.acceptedAt;
+	}
+
+	private async check(): Promise<void> {
+		await this.logServices();
+		await this.rgb.checkService();
+		if (uptime() >= BOOT_SETTLE_S) await this.session.tick();
+		if (!(await this.armouryChangedLast())) await this.rgb.keepAlive(KEEP_ALIVE_MS);
 	}
 
 	private async initialize(): Promise<void> {
 		await streamDeck.connect();
 		const stored = this.settings.load();
-		await this.favorites.restore(stored.then(({ favorites }) => favorites));
-		const { autoConnect, color } = await stored;
+		await this.favorites.restore(stored.then(({ favorites, favoritesVersion }) => (favoritesVersion === FAVORITES_VERSION ? favorites : undefined)));
+		const { autoConnect, color, favorites, favoritesVersion, live } = await stored;
+		if (favoritesVersion !== FAVORITES_VERSION) {
+			// The user chose to start over in 0.6.0; the old list stays in the log.
+			logInfo(`Favoritos reiniciados. Lista anterior: ${JSON.stringify(favorites ?? [])}`);
+			await this.settings.update({ favorites: undefined, favoritesVersion: FAVORITES_VERSION });
+		}
+		this.rgb.live = live === true;
 		this.session.restore(autoConnect);
 		this.rgb.restore(color);
 		this.saveColorOnChange();
 		if (SIMULATED) return;
-		const check = async (): Promise<void> => {
-			await this.rgb.checkService();
-			if (uptime() >= BOOT_SETTLE_S) await this.session.tick();
-		};
-		const run = (): void => void check().catch((error: unknown) => streamDeck.logger.error(`Falha na verificação: ${String(error)}`));
+		const run = (): void => void this.check().catch((error: unknown) => logError(`Falha na verificação: ${String(error)}`));
 		run();
 		setInterval(run, SERVICE_CHECK_MS);
 	}
 
-	private log(message: string): void {
-		streamDeck.logger.info(message);
+	/** Records the Windows services whenever one changes. */
+	private async logServices(): Promise<void> {
+		const status = await this.bridge.status().catch(() => undefined);
+		const services = status?.services.map(({ name, pid, state }) => `${name}=${state}${pid ? ` (PID ${pid})` : ""}`).join(", ") ?? "Bridge sem resposta";
+		if (services !== this.services) {
+			this.services = services;
+			logInfo(`Serviços: ${services}`);
+		}
 	}
 
 	private saveColorOnChange(): void {
-		let saved = this.rgb.snapshot.hsv;
+		let saved = this.rgb.snapshot.target;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		this.rgb.subscribe(() => {
-			if (this.rgb.snapshot.hsv === saved) return;
+			if (this.rgb.snapshot.target === saved) return;
 			clearTimeout(timer);
 			timer = setTimeout(() => {
-				saved = this.rgb.snapshot.hsv;
-				this.settings.update({ color: saved }).catch((error: unknown) => streamDeck.logger.warn(`Cor não salva: ${String(error)}`));
+				saved = this.rgb.snapshot.target;
+				this.settings.update({ color: saved }).catch((error: unknown) => logError(`Cor não salva: ${String(error)}`));
 			}, SAVE_COLOR_MS);
 		});
 	}

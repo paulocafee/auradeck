@@ -9,10 +9,11 @@ export type FavoriteColor = {
 };
 
 const FAVORITE_DEFINITIONS = [
-	["Aura", "#7C3AED"],
-	["Cyan", "#22D3EE"],
-	["Sunset", "#F97316"],
-	["Rose", "#FB7185"],
+	["Vermelho", "#FF0000"],
+	["Verde", "#00FF00"],
+	["Azul", "#0000FF"],
+	["Ciano", "#00FFFF"],
+	["Rosa", "#FF0080"],
 ] as const;
 
 /**

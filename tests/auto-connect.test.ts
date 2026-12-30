@@ -9,7 +9,8 @@ type Setup = { auto: AutoConnect; connect: ReturnType<typeof vi.fn>; reachable: 
 function setup(): Setup {
 	const connect = vi.fn(async () => "new" as const);
 	const setColor = vi.fn(async () => {});
-	const rgb = new RgbController({ simulated: false, connect, setCategoryColor: async (): Promise<void> => {}, setColor }, { minIntervalMs: 0 });
+	const rgb = new RgbController({ simulated: false, connect, setColor }, { minIntervalMs: 0 });
+	rgb.live = true;
 	const reachable = vi.fn(async () => true);
 	const save = vi.fn(async () => {});
 	return { auto: new AutoConnect(rgb, reachable, save), connect, reachable, rgb, save, setColor };
@@ -30,6 +31,18 @@ describe("automatic connection", () => {
 			await auto.tick();
 		}
 		expect(connect).not.toHaveBeenCalled();
+	});
+
+	it("remembers once that the user applied a color", async () => {
+		const { auto, save } = setup();
+		await auto.authorize();
+		await auto.authorize();
+		auto.restore(undefined);
+		expect(save.mock.calls).toEqual([[true]]);
+		const tick = auto.tick();
+		await vi.runAllTimersAsync();
+		await tick;
+		expect(save).toHaveBeenCalledOnce();
 	});
 
 	it("connects at startup with a stored authorization and sends the color", async () => {
@@ -93,7 +106,7 @@ describe("automatic connection", () => {
 		vi.advanceTimersByTime(60_000);
 		await auto.tick();
 		setColor.mockRejectedValueOnce(new AsusRestError("5", "sem sessão"));
-		const failed = rgb.apply();
+		const failed = rgb.adjust("hue", 5);
 		await vi.runAllTimersAsync();
 		expect(await failed).toBe(false);
 		tick = auto.tick();
@@ -103,13 +116,5 @@ describe("automatic connection", () => {
 		expect(rgb.snapshot.state).toBe("connected");
 	});
 
-	it("saves the decision once and stops when turned off", async () => {
-		const { auto, connect, save } = setup();
-		await auto.setEnabled(true);
-		await auto.setEnabled(true);
-		await auto.setEnabled(false);
-		expect(save.mock.calls).toEqual([[true], [false]]);
-		await auto.tick();
-		expect(connect).not.toHaveBeenCalled();
-	});
+
 });

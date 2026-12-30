@@ -5,7 +5,7 @@ const MAX_RETRY_MS = 300_000;
 const STABLE_MS = 60_000;
 
 /**
- * Keeps the session open after the user authorized it once. It never starts a Windows service:
+ * Keeps the session open after the user applied a color once. It never starts a Windows service:
  * attempts happen only while the ASUS port is open, further apart after each one that does not last.
  */
 export class AutoConnect {
@@ -21,8 +21,14 @@ export class AutoConnect {
 		private readonly save: (authorized: boolean) => Promise<void>,
 	) {}
 
-	public get enabled(): boolean {
-		return this.authorized;
+	/**
+	 * Remembers that the user applied a color, so later runs connect on their own.
+	 */
+	public async authorize(): Promise<void> {
+		if (!this.authorized) {
+			this.authorized = true;
+			await this.save(true);
+		}
 	}
 
 	/**
@@ -30,20 +36,7 @@ export class AutoConnect {
 	 * @param value Stored setting.
 	 */
 	public restore(value: unknown): void {
-		this.authorized = value === true;
-	}
-
-	/**
-	 * Records the user's decision, which survives restarts. Turning it off keeps the current session.
-	 * @param enabled Whether to connect without asking.
-	 */
-	public async setEnabled(enabled: boolean): Promise<void> {
-		this.attempts = 0;
-		this.nextAt = 0;
-		if (enabled !== this.authorized) {
-			this.authorized = enabled;
-			await this.save(enabled);
-		}
+		this.authorized ||= value === true;
 	}
 
 	/**
@@ -67,7 +60,7 @@ export class AutoConnect {
 
 		this.checking = true;
 		try {
-			if (!(await this.isReachable()) || !this.authorized) {
+			if (!(await this.isReachable())) {
 				return;
 			}
 			await this.rgb.connect();

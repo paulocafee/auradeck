@@ -18,23 +18,23 @@ describe("FavoriteStore", () => {
 
 		expect(persist).toHaveBeenCalledTimes(2);
 		expect(persist).toHaveBeenLastCalledWith([
-			{ hex: "#7C3AED", name: "Aura" }, { hex: "#22D3EE", name: "Cyan" },
-			{ hex: "#F97316", name: "Sunset" }, { hex: "#FB7185", name: "Rose" },
+			{ hex: "#FF0000", name: "Vermelho" }, { hex: "#00FF00", name: "Verde" }, { hex: "#0000FF", name: "Azul" },
+			{ hex: "#00FFFF", name: "Ciano" }, { hex: "#FF0080", name: "Rosa" },
 		]);
 	});
 
 	it("wraps in both directions", () => {
 		const store = new FavoriteStore();
 
-		expect(store.move(-1).name).toBe("Rose");
-		expect(store.move(2).name).toBe("Cyan");
+		expect(store.move(-1).name).toBe("Rosa");
+		expect(store.move(2).name).toBe("Verde");
 	});
 
 	it("restores valid stored colors only and never empties the list", async () => {
 		const store = new FavoriteStore();
 		store.load(undefined);
 		store.load(["nope", 3]);
-		expect(store.all).toHaveLength(4);
+		expect(store.all).toHaveLength(5);
 
 		store.load(["#000000", "bad"]);
 
@@ -46,7 +46,7 @@ describe("FavoriteStore", () => {
 		const persist = vi.fn().mockRejectedValueOnce(new Error("disco")).mockResolvedValue(undefined);
 		const store = new FavoriteStore(persist);
 		await expect(store.add("#123456", "Teste")).rejects.toThrow("disco");
-		expect(store.all).toHaveLength(4);
+		expect(store.all).toHaveLength(5);
 		expect(await Promise.all([store.add("#123456", "Teste"), store.add("#123456", "Outro")])).toEqual(["saved", "renamed"]);
 		expect(store.current.name).toBe("Outro");
 		expect(persist).toHaveBeenCalledTimes(3);
@@ -66,7 +66,7 @@ describe("FavoriteStore", () => {
 	it("keeps the selected favorite when an earlier one is removed", async () => {
 		const store = new FavoriteStore();
 		store.move(2);
-		await store.remove("#7C3AED");
-		expect(store.current.name).toBe("Sunset");
+		await store.remove("#FF0000");
+		expect(store.current.name).toBe("Azul");
 	});
 });

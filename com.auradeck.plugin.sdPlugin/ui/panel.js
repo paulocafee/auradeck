@@ -1,0 +1,107 @@
+/* Panel shared by every action. Values are only inserted as text. */
+const byId = (id) => document.getElementById(id);
+const HUE = "com.auradeck.plugin.test-encoder";
+const SECTIONS = {
+	"com.auradeck.plugin.color": "colorSection",
+	"com.auradeck.plugin.test-keypad": "favoriteSection",
+	"com.auradeck.plugin.save-favorite": "saveSection",
+	"com.auradeck.plugin.saturation": "stepSection",
+	"com.auradeck.plugin.brightness": "stepSection",
+	[HUE]: "stepSection",
+};
+const PALETTE = ["#FF0000", "#FF6400", "#FFD000", "#00FF00", "#00FFFF", "#0000FF", "#8000FF", "#FF0080", "#FFFFFF"];
+const STEPS = [1, 5, 10, 25, 50];
+const isHex = (value) => /^#[0-9a-f]{6}$/i.test(value ?? "");
+
+function addButton(parent, text, onClick) {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.textContent = text;
+	button.addEventListener("click", onClick);
+	byId(parent).appendChild(button);
+	return button;
+}
+
+function fill(select, items, selected) {
+	select.replaceChildren(...items.map(({ hex, label }) => {
+		const option = document.createElement("option");
+		option.value = hex;
+		option.textContent = label;
+		return option;
+	}));
+	select.value = selected;
+}
+
+// Entry point called by the Stream Deck application.
+window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, actionInfo) => {
+	const { action, payload: initial } = JSON.parse(actionInfo);
+	const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+	const maximum = action === HUE ? 180 : 100;
+	let settings = initial?.settings ?? {};
+	const emit = (event, payload) => {
+		if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ action, context: uuid, event, payload }));
+	};
+	const command = (payload) => emit("sendToPlugin", payload);
+	const save = (patch) => {
+		settings = { ...settings, ...patch };
+		emit("setSettings", settings);
+	};
+
+	const showColor = (hex) => {
+		byId("color").value = hex.toLowerCase();
+		byId("hex").value = hex.toUpperCase();
+	};
+	const pickColor = (hex) => {
+		if (isHex(hex)) save({ color: hex.toUpperCase() });
+		showColor(settings.color ?? PALETTE[0]);
+	};
+	const stepButtons = STEPS.map((value) => addButton("steps", String(value), () => pickStep(value)));
+	const showStep = (step) => {
+		byId("step").value = String(step);
+		stepButtons.forEach((button, index) => { button.className = STEPS[index] === step ? "selected" : ""; });
+	};
+	const pickStep = (value) => {
+		const step = Math.min(maximum, Math.max(1, Math.round(Number(value)) || 1));
+		showStep(step);
+		save({ step });
+	};
+
+	for (const hex of PALETTE) {
+		const button = addButton("palette", "", () => pickColor(hex));
+		button.className = "swatch";
+		button.title = hex;
+		button.style.backgroundColor = hex;
+	}
+	if (SECTIONS[action]) byId(SECTIONS[action]).hidden = false;
+	showColor(isHex(settings.color) ? settings.color : PALETTE[0]);
+	showStep(settings.step ?? 5);
+	byId("step").max = String(maximum);
+	byId("colorName").value = settings.name ?? "";
+	byId("saveName").value = settings.name ?? "";
+
+	byId("color").addEventListener("input", () => pickColor(byId("color").value));
+	byId("hex").addEventListener("change", () => pickColor(`#${byId("hex").value.trim().replace("#", "")}`));
+	for (const id of ["colorName", "saveName"]) byId(id).addEventListener("change", () => save({ name: byId(id).value.trim() }));
+	byId("step").addEventListener("change", () => pickStep(byId("step").value));
+	byId("favorite").addEventListener("change", () => save({ favorite: byId("favorite").value }));
+	byId("live").addEventListener("change", () => command({ command: "setLive", enabled: byId("live").checked }));
+	byId("remove").addEventListener("click", () => {
+		if (byId("saved").value) command({ command: "removeFavorite", hex: byId("saved").value });
+	});
+
+	socket.addEventListener("open", () => {
+		socket.send(JSON.stringify({ event: registerEvent, uuid }));
+		command({ command: "refresh" });
+	});
+	socket.addEventListener("message", (event) => {
+		const { event: name, payload } = JSON.parse(event.data);
+		if (name !== "sendToPropertyInspector" || payload.event !== "panel") return;
+		byId("live").checked = payload.live === true;
+		byId("message").textContent = payload.message;
+		const items = payload.favorites.map(({ hex, name: label }) => ({ hex, label: label === hex ? hex : `${label} (${hex})` }));
+		fill(byId("saved"), items, "");
+		const chosen = settings.favorite ?? "";
+		const missing = chosen && !items.some(({ hex }) => hex === chosen) ? [{ hex: chosen, label: `${chosen} (excluído)` }] : [];
+		fill(byId("favorite"), [{ hex: "", label: "O que estiver selecionado no dial" }, ...items, ...missing], chosen);
+	});
+};

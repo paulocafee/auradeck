@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+	<meta charset="utf-8">
+	<title>AuraDeck</title>
+	<style>
+		body { background: #2d2d2d; color: #eee; font: 12px "Segoe UI", sans-serif; margin: 10px 14px; }
+		section, footer { border-top: 1px solid #444; padding: 10px 0; }
+		h3 { font-size: 12px; margin: 0 0 6px; }
+		p, footer { color: #aaa; margin: 6px 0 0; }
+		input, select, button { box-sizing: border-box; font: inherit; }
+		input[type="text"], input[type="number"], select { background: #1d1d1d; border: 1px solid #555; border-radius: 4px; color: #fff; padding: 5px; width: 100%; }
+		input[type="color"] { background: none; border: 0; height: 44px; padding: 0; width: 100%; }
+		button { background: #444; border: 1px solid #666; border-radius: 4px; color: #fff; cursor: pointer; padding: 5px 9px; }
+		button.selected { background: #fff; color: #111; }
+		button.swatch { height: 28px; padding: 0; width: 28px; }
+		.row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+		label { display: block; margin: 6px 0 4px; }
+		code { overflow-wrap: anywhere; user-select: text; }
+		[hidden] { display: none !important; }
+	</style>
+</head>
+<body>
+	<section id="colorSection" hidden>
+		<h3>Cor deste botão</h3>
+		<input id="color" type="color" value="#ff0000" aria-label="Cor">
+		<div id="palette" class="row"></div>
+		<label for="hex">Código da cor</label>
+		<input id="hex" type="text" maxlength="7" placeholder="#FF0000">
+		<label for="colorName">Nome no botão (opcional)</label>
+		<input id="colorName" type="text" maxlength="14">
+	</section>
+	<section id="favoriteSection" hidden>
+		<h3>Favorito deste botão</h3>
+		<select id="favorite" aria-label="Favorito"></select>
+	</section>
+	<section id="stepSection" hidden>
+		<h3>Quanto muda a cada giro</h3>
+		<div id="steps" class="row"></div>
+		<label for="step">Outro valor</label>
+		<input id="step" type="number" min="1" step="1">
+	</section>
+	<section id="saveSection" hidden>
+		<h3>Salvar favorito</h3>
+		<label for="saveName">Nome (opcional)</label>
+		<input id="saveName" type="text" maxlength="32" placeholder="Usar o código da cor">
+		<p>O botão salva a cor que está nos dials. Se ela já existir, recebe este nome.</p>
+		<label for="saved">Favoritos salvos</label>
+		<select id="saved" size="6"></select>
+		<div class="row"><button id="remove" type="button">Excluir selecionado</button></div>
+		<p id="message" role="status"></p>
+	</section>
+	<section>
+		<label><input id="live" type="checkbox"> Aplicar ao girar</label>
+		<p>Vale para todos os dials. Desligado, girar mostra a prévia e clicar aplica.</p>
+	</section>
+	<footer>Registro para diagnóstico:<br><code>%LOCALAPPDATA%\AuraDeck\logs\auradeck.log</code></footer>
+	<script src="panel.js"></script>
+</body>
+</html>

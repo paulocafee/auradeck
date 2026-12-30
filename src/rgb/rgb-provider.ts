@@ -23,12 +23,9 @@ export interface RgbProvider {
 	connect(color: RgbColor): Promise<Acquisition>;
 
 	/**
-	 * Sends a color to a single category.
+	 * Sends a color to every component in one command.
+	 * @param color Color to send.
+	 * @param quiet Whether to log only failures.
 	 */
-	setCategoryColor(category: AsusCategory, color: RgbColor): Promise<void>;
-
-	/**
-	 * Sends a color to every normal target.
-	 */
-	setColor(color: RgbColor): Promise<void>;
+	setColor(color: RgbColor, quiet?: boolean): Promise<void>;
 }

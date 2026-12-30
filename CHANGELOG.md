@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+- Girar um dial mostra a prévia da cor; clicar aplica. "Aplicar ao girar" é uma opção do painel, desligada por padrão.
+- Nova tecla **Cor fixa**, com cor e nome escolhidos no painel. **Aplicar favorito** pode usar um favorito fixo.
+- Dials e teclas desenhados na cor real, com escala de matiz, saturação e brilho e a cor aplicada ao lado da prévia.
+- Passo de cada dial configurável, de 1 em 1 até 50 em 50 ou outro valor.
+- A tecla Conexão ASUS foi removida: qualquer tecla ou clique em dial conecta quando preciso.
+- Favoritos padrão novos: vermelho, verde, azul, ciano e rosa. A lista anterior é reiniciada uma vez e fica registrada no log.
+- Log em `%LOCALAPPDATA%\AuraDeck\logs\auradeck.log`, preservado nas atualizações. O teste por componente foi removido.
+- Com a sessão aberta e parada, repete a cor atual a cada 30 a 40 s, para evitar a queda do GameSDK Service após ociosidade. Não repete se o Armoury Crate mudou por último.
+
 ## 0.5.0
 
 - Grava a última cor aceita pela ASUS em `%LOCALAPPDATA%\AuraDeck\current-color.json`, para outros programas acompanharem o Stream Deck.

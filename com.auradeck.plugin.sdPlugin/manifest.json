@@ -5,17 +5,17 @@
       "Controllers": [
         "Keypad"
       ],
-      "Icon": "imgs/actions/controls/connection",
-      "Name": "Conexão ASUS",
-      "PropertyInspectorPath": "ui/connection.html",
+      "Icon": "imgs/actions/controls/palette",
+      "Name": "Cor fixa",
+      "PropertyInspectorPath": "ui/panel.html",
       "States": [
         {
-          "Image": "imgs/actions/controls/connection-key",
-          "TitleAlignment": "middle"
+          "Image": "imgs/actions/controls/palette-key",
+          "ShowTitle": false
         }
       ],
-      "Tooltip": "Autoriza o controle ASUS Aura uma vez, com dois toques, e mostra o estado da sessão.",
-      "UUID": "com.auradeck.plugin.connection"
+      "Tooltip": "Aplica a cor escolhida no painel. Use quantos botões quiser.",
+      "UUID": "com.auradeck.plugin.color"
     },
     {
       "Controllers": [
@@ -26,11 +26,12 @@
       "States": [
         {
           "Image": "imgs/actions/controls/favorite-key",
-          "TitleAlignment": "middle"
+          "ShowTitle": false
         }
       ],
-      "Tooltip": "Aplica o favorito selecionado pelo dial de favoritos.",
-      "UUID": "com.auradeck.plugin.test-keypad"
+      "Tooltip": "Aplica um favorito fixo, escolhido no painel, ou o que estiver selecionado no dial.",
+      "UUID": "com.auradeck.plugin.test-keypad",
+      "PropertyInspectorPath": "ui/panel.html"
     },
     {
       "Controllers": [
@@ -38,14 +39,14 @@
       ],
       "Icon": "imgs/actions/controls/save",
       "Name": "Salvar favorito",
-      "PropertyInspectorPath": "ui/save-favorite.html",
+      "PropertyInspectorPath": "ui/panel.html",
       "States": [
         {
           "Image": "imgs/actions/controls/save-key",
-          "TitleAlignment": "middle"
+          "ShowTitle": false
         }
       ],
-      "Tooltip": "Salva a cor atual nos favoritos; configure o nome no painel.",
+      "Tooltip": "Salva nos favoritos a cor que está nos dials.",
       "UUID": "com.auradeck.plugin.save-favorite"
     },
     {
@@ -57,11 +58,12 @@
       "States": [
         {
           "Image": "imgs/actions/controls/color-key",
-          "TitleAlignment": "middle"
+          "ShowTitle": false
         }
       ],
-      "Tooltip": "Envia de novo a cor atual aos componentes ASUS.",
-      "UUID": "com.auradeck.plugin.apply-color"
+      "Tooltip": "Aplica a cor que está nos dials.",
+      "UUID": "com.auradeck.plugin.apply-color",
+      "PropertyInspectorPath": "ui/panel.html"
     },
     {
       "Controllers": [
@@ -71,20 +73,22 @@
         "Icon": "imgs/actions/controls/hue-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Aplica a cor atual",
-          "Rotate": "Ajusta o matiz"
+          "Push": "Aplicar",
+          "Rotate": "Escolher cor"
         },
-        "layout": "$B1"
+        "layout": "layouts/canvas.json"
       },
       "Icon": "imgs/actions/controls/hue",
       "Name": "Matiz (Hue)",
       "States": [
         {
-          "Image": "imgs/actions/controls/hue-key"
+          "Image": "imgs/actions/controls/hue-key",
+          "ShowTitle": false
         }
       ],
-      "Tooltip": "Dial de matiz da cor compartilhada.",
-      "UUID": "com.auradeck.plugin.test-encoder"
+      "Tooltip": "Gira para escolher o matiz e clica para aplicar.",
+      "UUID": "com.auradeck.plugin.test-encoder",
+      "PropertyInspectorPath": "ui/panel.html"
     },
     {
       "Controllers": [
@@ -94,20 +98,22 @@
         "Icon": "imgs/actions/controls/saturation-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Aplica a cor atual",
-          "Rotate": "Ajusta a saturação"
+          "Push": "Aplicar",
+          "Rotate": "Escolher cor"
         },
-        "layout": "$B1"
+        "layout": "layouts/canvas.json"
       },
       "Icon": "imgs/actions/controls/saturation",
       "Name": "Saturação",
       "States": [
         {
-          "Image": "imgs/actions/controls/saturation-key"
+          "Image": "imgs/actions/controls/saturation-key",
+          "ShowTitle": false
         }
       ],
-      "Tooltip": "Dial de saturação da cor compartilhada.",
-      "UUID": "com.auradeck.plugin.saturation"
+      "Tooltip": "Gira para escolher a saturação e clica para aplicar.",
+      "UUID": "com.auradeck.plugin.saturation",
+      "PropertyInspectorPath": "ui/panel.html"
     },
     {
       "Controllers": [
@@ -117,20 +123,22 @@
         "Icon": "imgs/actions/controls/brightness-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Aplica a cor atual",
-          "Rotate": "Ajusta o brilho"
+          "Push": "Aplicar",
+          "Rotate": "Escolher cor"
         },
-        "layout": "$B1"
+        "layout": "layouts/canvas.json"
       },
       "Icon": "imgs/actions/controls/brightness",
       "Name": "Brilho",
       "States": [
         {
-          "Image": "imgs/actions/controls/brightness-key"
+          "Image": "imgs/actions/controls/brightness-key",
+          "ShowTitle": false
         }
       ],
-      "Tooltip": "Dial de brilho da cor compartilhada.",
-      "UUID": "com.auradeck.plugin.brightness"
+      "Tooltip": "Gira para escolher o brilho e clica para aplicar.",
+      "UUID": "com.auradeck.plugin.brightness",
+      "PropertyInspectorPath": "ui/panel.html"
     },
     {
       "Controllers": [
@@ -140,20 +148,22 @@
         "Icon": "imgs/actions/controls/favorites-key",
         "StackColor": "#7C3AED",
         "TriggerDescription": {
-          "Push": "Aplica o favorito",
-          "Rotate": "Navega nos favoritos"
+          "Push": "Aplicar",
+          "Rotate": "Escolher favorito"
         },
-        "layout": "$B1"
+        "layout": "layouts/canvas.json"
       },
       "Icon": "imgs/actions/controls/favorites",
       "Name": "Favoritos",
       "States": [
         {
-          "Image": "imgs/actions/controls/favorites-key"
+          "Image": "imgs/actions/controls/favorites-key",
+          "ShowTitle": false
         }
       ],
-      "Tooltip": "Navega e aplica cores favoritas.",
-      "UUID": "com.auradeck.plugin.favorites"
+      "Tooltip": "Gira para escolher um favorito e clica para aplicar.",
+      "UUID": "com.auradeck.plugin.favorites",
+      "PropertyInspectorPath": "ui/panel.html"
     }
   ],
   "Author": "AuraDeck",
@@ -177,5 +187,5 @@
     "MinimumVersion": "7.1"
   },
   "UUID": "com.auradeck.plugin",
-  "Version": "0.5.0.0"
+  "Version": "0.6.0.0"
 }

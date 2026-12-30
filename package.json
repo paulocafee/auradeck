@@ -1,6 +1,6 @@
 {
   "name": "auradeck",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Stream Deck + plugin for controlling RGB color through a replaceable provider.",
   "license": "UNLICENSED",
   "author": "AuraDeck",

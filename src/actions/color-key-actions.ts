@@ -1,127 +1,183 @@
-import streamDeck, {
+import {
 	action,
+	type DidReceiveSettingsEvent,
+	type KeyAction,
 	type KeyDownEvent,
-	type SendToPluginEvent,
 	SingletonAction,
 	type WillAppearEvent,
+	type WillDisappearEvent,
 } from "@elgato/streamdeck";
 
+import { logError } from "../controllers/diagnostic-log.js";
 import type { RgbController } from "../controllers/rgb-controller.js";
 import type { FavoriteStore } from "../favorites/favorite-store.js";
-import { rgbToHex } from "../utils/color.js";
-import { describeState } from "./color-dial-actions.js";
+import { Painter } from "../ui/painter.js";
+import { describeProblem, isOnDevices, type KeyView, renderKey } from "../ui/render.js";
+import { hexToRgb, rgbToHex } from "../utils/color.js";
 
-type JsonValue = Parameters<typeof streamDeck.ui.sendToPropertyInspector>[0];
+export type KeySettings = { color?: string; favorite?: string; name?: string };
 
-function logError(error: unknown): void {
-	void streamDeck.logger.error(error instanceof Error ? error.message : String(error));
+const DEFAULT_COLOR = "#FF0000";
+const MESSAGE_MS = 2000;
+
+/**
+ * Reads a stored color.
+ * @param value Stored setting.
+ * @returns Uppercase HEX, or undefined when it is not a color.
+ */
+function readHex(value: unknown): string | undefined {
+	return typeof value === "string" && /^#[\da-f]{6}$/i.test(value) ? value.toUpperCase() : undefined;
 }
 
+/**
+ * A key that draws itself in its own color and reports a failed press.
+ */
+abstract class ColorKey extends SingletonAction<KeySettings> {
+	private readonly painter = new Painter(logError);
+	private readonly settings = new Map<string, KeySettings>();
+
+	public constructor(protected readonly rgb: RgbController) {
+		super();
+		rgb.subscribe(() => this.repaint());
+	}
+
+	public override onDidReceiveSettings(ev: DidReceiveSettingsEvent<KeySettings>): void {
+		this.settings.set(ev.action.id, ev.payload.settings);
+		this.repaint();
+	}
+
+	public override async onKeyDown(ev: KeyDownEvent<KeySettings>): Promise<void> {
+		try {
+			if (!(await this.press(ev.payload.settings, ev.action.id))) await ev.action.showAlert();
+		} catch (error) {
+			logError(error);
+			await ev.action.showAlert();
+		}
+	}
+
+	public override async onWillAppear(ev: WillAppearEvent<KeySettings>): Promise<void> {
+		if (ev.action.isKey()) {
+			this.settings.set(ev.action.id, ev.payload.settings);
+			this.painter.forget(ev.action.id);
+			this.paint(ev.action);
+		}
+	}
+
+	public override onWillDisappear(ev: WillDisappearEvent<KeySettings>): void {
+		this.painter.forget(ev.action.id);
+		this.settings.delete(ev.action.id);
+	}
+
+	protected abstract press(settings: KeySettings, id: string): Promise<boolean>;
+
+	protected abstract view(settings: KeySettings, id: string): KeyView;
+
+	protected repaint(): void {
+		for (const visible of this.actions) {
+			if (visible.isKey()) this.paint(visible);
+		}
+	}
+
+	private paint(key: KeyAction<KeySettings>): void {
+		this.painter.paint(
+			key.id,
+			() => renderKey({ status: describeProblem(this.rgb.snapshot), ...this.view(this.settings.get(key.id) ?? {}, key.id) }),
+			(image) => key.setImage(image),
+		);
+	}
+}
+
+/**
+ * Applies the color chosen in its own panel.
+ */
+@action({ UUID: "com.auradeck.plugin.color" })
+export class FixedColorKeyAction extends ColorKey {
+	protected press({ color }: KeySettings): Promise<boolean> {
+		return this.rgb.applyRgb(hexToRgb(readHex(color) ?? DEFAULT_COLOR));
+	}
+
+	protected view({ color, name }: KeySettings): KeyView {
+		const hex = readHex(color) ?? DEFAULT_COLOR;
+		return { active: isOnDevices(this.rgb.snapshot, hex), caption: name?.trim() || hex, hex };
+	}
+}
+
+/**
+ * Confirms the color shown on the dials.
+ */
 @action({ UUID: "com.auradeck.plugin.apply-color" })
-export class ApplyColorKeyAction extends SingletonAction {
-	public constructor(private readonly rgb: RgbController) {
-		super();
-		rgb.subscribe(() => void this.repaint().catch(logError));
+export class ApplyColorKeyAction extends ColorKey {
+	protected press(): Promise<boolean> {
+		return this.rgb.apply();
 	}
 
-	public override async onKeyDown(ev: KeyDownEvent): Promise<void> {
-		try {
-			await (await this.rgb.apply() ? ev.action.showOk() : ev.action.showAlert());
-		} catch (error) {
-			logError(error);
-			await ev.action.showAlert();
-		}
-	}
-
-	public override async onWillAppear(ev: WillAppearEvent): Promise<void> {
-		if (ev.action.isKey()) await this.paint(ev.action);
-	}
-
-	private async paint(key: KeyDownEvent["action"]): Promise<void> {
+	protected view(): KeyView {
 		const { snapshot } = this.rgb;
-		const { hex } = snapshot;
-		await key.setImage(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="#171717"/><rect x="12" y="12" width="120" height="55" rx="8" fill="${hex}"/></svg>`);
-		await key.setTitle(`${hex}\n${describeState(snapshot)}`);
-	}
-
-	private async repaint(): Promise<void> {
-		for (const key of this.actions) if (key.isKey()) await this.paint(key);
+		const { hex, pending } = snapshot;
+		return { active: isOnDevices(snapshot, hex), caption: pending ? "APLICAR" : hex, hex, icon: "check" };
 	}
 }
 
-// Keep the existing UUID to preserve actions in user profiles.
+/**
+ * Applies the favorite chosen in its panel, or the one selected on the dial.
+ * The UUID is kept to preserve actions in user profiles.
+ */
 @action({ UUID: "com.auradeck.plugin.test-keypad" })
-export class ApplyFavoriteKeyAction extends SingletonAction {
+export class ApplyFavoriteKeyAction extends ColorKey {
 	public constructor(
-		private readonly rgb: RgbController,
+		rgb: RgbController,
 		private readonly favorites: FavoriteStore,
 	) {
-		super();
+		super(rgb);
+		favorites.subscribe(() => this.repaint());
 	}
 
-	public override async onKeyDown(ev: KeyDownEvent): Promise<void> {
-		try {
-			if (await this.rgb.applyRgb(this.favorites.current.color)) {
-				await ev.action.showOk();
-			} else {
-				await ev.action.setTitle("Selecionado\nSEM ENVIO");
-				setTimeout(() => void ev.action.setTitle("Aplicar\nfavorito").catch(logError), 2000);
-			}
-		} catch (error) {
-			logError(error);
-			await ev.action.showAlert();
-		}
+	protected press(settings: KeySettings): Promise<boolean> {
+		return this.rgb.applyRgb(hexToRgb(this.choose(settings).hex));
 	}
 
-	public override async onWillAppear(ev: WillAppearEvent): Promise<void> {
-		if (ev.action.isKey()) await ev.action.setTitle("Aplicar\nfavorito");
+	protected view(settings: KeySettings): KeyView {
+		const { hex, name } = this.choose(settings);
+		return { active: isOnDevices(this.rgb.snapshot, hex), caption: name, hex, icon: "star" };
+	}
+
+	private choose({ favorite }: KeySettings): { hex: string; name: string } {
+		const fixed = readHex(favorite);
+		const { all, current } = this.favorites;
+		// A deleted favorite keeps working on the key that uses it.
+		const found = fixed ? all.find(({ color }) => rgbToHex(color) === fixed) : current;
+		return { hex: fixed ?? rgbToHex(current.color), name: found?.name ?? fixed! };
 	}
 }
 
-type SaveSettings = { name?: string };
-
+/**
+ * Saves the color shown on the dials.
+ */
 @action({ UUID: "com.auradeck.plugin.save-favorite" })
-export class SaveFavoriteKeyAction extends SingletonAction<SaveSettings> {
+export class SaveFavoriteKeyAction extends ColorKey {
+	private readonly messages = new Map<string, string>();
+
 	public constructor(
-		private readonly rgb: RgbController,
+		rgb: RgbController,
 		private readonly favorites: FavoriteStore,
 	) {
-		super();
+		super(rgb);
 	}
 
-	public override async onKeyDown(ev: KeyDownEvent<SaveSettings>): Promise<void> {
-		try {
-			const name = typeof ev.payload.settings.name === "string" ? ev.payload.settings.name : "";
-			const result = await this.favorites.add(this.rgb.snapshot.hex, name);
-			await ev.action.setTitle({ exists: "Já salvo", renamed: "Favorito\nRENOMEADO", saved: "Favorito\nSALVO" }[result]);
-			setTimeout(() => void ev.action.setTitle("Salvar\nfavorito").catch(logError), 2000);
-		} catch (error) {
-			logError(error);
-			await ev.action.showAlert();
-		}
+	protected async press({ name }: KeySettings, id: string): Promise<boolean> {
+		const result = await this.favorites.add(this.rgb.snapshot.hex, name);
+		this.messages.set(id, { exists: "JÁ SALVO", renamed: "RENOMEADO", saved: "SALVO" }[result]);
+		this.repaint();
+		setTimeout(() => {
+			this.messages.delete(id);
+			this.repaint();
+		}, MESSAGE_MS);
+		return true;
 	}
 
-	public override async onSendToPlugin(ev: SendToPluginEvent<JsonValue, SaveSettings>): Promise<void> {
-		const payload = ev.payload as { command?: string; hex?: unknown } | null;
-		let message = "";
-		if (payload?.command === "removeFavorite" && typeof payload.hex === "string") {
-			try {
-				message = (await this.favorites.remove(payload.hex)) ? "Favorito excluído." : "Não foi possível excluir: mantenha ao menos um favorito.";
-			} catch (error) {
-				logError(error);
-				message = "Falha ao salvar a exclusão.";
-			}
-		} else if (payload?.command !== "listFavorites") {
-			return;
-		}
-		await streamDeck.ui.sendToPropertyInspector({
-			event: "favorites",
-			items: this.favorites.all.map(({ color, name }) => ({ hex: rgbToHex(color), name })),
-			message,
-		});
-	}
-
-	public override async onWillAppear(ev: WillAppearEvent<SaveSettings>): Promise<void> {
-		if (ev.action.isKey()) await ev.action.setTitle("Salvar\nfavorito");
+	protected view(_settings: KeySettings, id: string): KeyView {
+		const { hex } = this.rgb.snapshot;
+		const message = this.messages.get(id);
+		return { caption: message ?? "SALVAR", hex, icon: message ? "check" : "plus", status: undefined };
 	}
 }

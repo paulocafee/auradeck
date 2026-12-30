@@ -6,7 +6,7 @@ import type { Acquisition, AsusCategory, RgbProvider } from "./rgb-provider.js";
 export const ASUS_REST_URL = "http://127.0.0.1:27339/AuraSDK";
 
 // One command for every component, so they change together.
-export const ASUS_CATEGORIES: readonly AsusCategory[] = ["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"];
+const ASUS_CATEGORIES: readonly AsusCategory[] = ["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"];
 
 // Acquiring control took between 5 and 30 seconds on the reference machine.
 const TIMEOUTS = { POST: 90_000, PUT: 10_000 };
@@ -76,7 +76,6 @@ export class AsusRequestError extends Error {
  * DELETE is deliberately absent: it crashed the GameSDK Service.
  */
 export class AsusRestProvider implements RgbProvider {
-	public lastResponse = "nenhuma";
 	public readonly simulated = false;
 
 	public constructor(
@@ -112,15 +111,13 @@ export class AsusRestProvider implements RgbProvider {
 		}
 	}
 
-	public async setCategoryColor(category: AsusCategory, color: RgbColor): Promise<void> {
-		if (!ASUS_CATEGORIES.includes(category)) {
-			throw new Error("Categoria ASUS inválida.");
-		}
-		await this.sendColors([category], color);
-	}
-
-	public async setColor(color: RgbColor): Promise<void> {
-		await this.sendColors(ASUS_CATEGORIES, color);
+	public async setColor(color: RgbColor, quiet = false): Promise<void> {
+		rgbToHex(color);
+		// The API takes a decimal BGR value.
+		const bgr = String((color.blue << 16) | (color.green << 8) | color.red);
+		await this.send("PUT", "/AuraDevice", {
+			data: ASUS_CATEGORIES.map((device) => ({ device, range: "all", color: bgr, apply: "true" })),
+		}, quiet);
 	}
 
 	private async exchange(method: keyof typeof TIMEOUTS, path: string, body: string): Promise<{ code: string; status: number }> {
@@ -162,22 +159,22 @@ export class AsusRestProvider implements RgbProvider {
 		return { code, status: response.status };
 	}
 
-	private async send(method: keyof typeof TIMEOUTS, path: string, payload: object): Promise<void> {
+	private async send(method: keyof typeof TIMEOUTS, path: string, payload: object, quiet = false): Promise<void> {
 		const started = Date.now();
 		const body = JSON.stringify(payload);
 		const report = (outcome: string): void => {
-			this.lastResponse = `${method}: ${outcome}`;
 			this.log(`${method} ${this.url}${path} body=${body} -> ${outcome}, ${Date.now() - started} ms`);
 		};
 		if (method === "POST") {
-			this.lastResponse = "POST: aguardando";
 			this.log(`POST ${this.url}${path} body=${body}: iniciando`);
 		}
 
 		try {
 			const { code, status } = await this.exchange(method, path, body);
 			const name = RESULT_NAMES[code] ? ` ${RESULT_NAMES[code]}` : "";
-			report(`HTTP ${status}, result ${code}${name}`);
+			if (!quiet || code !== "0") {
+				report(`HTTP ${status}, result ${code}${name}`);
+			}
 			if (code !== "0") {
 				throw new AsusRestError(code, `O GameSDK Service recusou ${method}: código ${code}${name}.`);
 			}
@@ -187,14 +184,5 @@ export class AsusRestProvider implements RgbProvider {
 			}
 			throw error;
 		}
-	}
-
-	private async sendColors(categories: readonly AsusCategory[], color: RgbColor): Promise<void> {
-		rgbToHex(color);
-		// The API takes a decimal BGR value.
-		const bgr = String((color.blue << 16) | (color.green << 8) | color.red);
-		await this.send("PUT", "/AuraDevice", {
-			data: categories.map((device) => ({ device, range: "all", color: bgr, apply: "true" })),
-		});
 	}
 }

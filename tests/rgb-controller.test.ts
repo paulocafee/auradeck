@@ -3,7 +3,6 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ServiceStatus } from "../src/controllers/asus-bridge-client.js";
-import { CategoryDiagnostic } from "../src/controllers/category-diagnostic.js";
 import { RgbController, type RgbControllerOptions } from "../src/controllers/rgb-controller.js";
 import { AsusRestProvider } from "../src/rgb/asus-rest-provider.js";
 
@@ -37,24 +36,91 @@ describe("ASUS session", () => {
 		await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
 		const log = (message: string): void => void logs.push(message);
 		const provider = new AsusRestProvider(`http://127.0.0.1:${(server.address() as AddressInfo).port}/AuraSDK`, timeouts, log);
-		return { provider, rgb: new RgbController(provider, { log, minIntervalMs: 0, servicePollMs: 1, ...options }) };
+		const rgb = new RgbController(provider, { log, minIntervalMs: 0, servicePollMs: 1, ...options });
+		// Most scenarios send on every turn; previews have their own tests.
+		rgb.live = true;
+		return { provider, rgb };
 	}
 
 	const methods = (): string[] => calls.map(({ method }) => method);
 	const devices = (index: number): string[] => JSON.parse(calls[index]!.body).data.map((entry: { device: string }) => entry.device);
 	const colors = (): string[] => calls.filter(({ method }) => method === "PUT").map(({ body }) => JSON.parse(body).data[0].color as string);
 
-	it("keeps colors local until the user connects", async () => {
+	it("previews without sending and applies on confirmation, connecting first", async () => {
 		const { rgb } = await setup();
-		expect(await rgb.applyRgb(RED)).toBe(false);
-		expect(rgb.snapshot).toMatchObject({ hex: "#FF0000", accepted: false, simulated: false, state: "disconnected" });
+		rgb.live = false;
+		expect(await rgb.adjust("hue", 120)).toBe(false);
+		expect(rgb.snapshot).toMatchObject({ hex: "#00FF00", pending: true, state: "disconnected", targetHex: "#FF0000" });
 		expect(calls).toEqual([]);
+		expect(await rgb.apply()).toBe(true);
+		expect(methods()).toEqual(["POST", "PUT"]);
+		expect(rgb.snapshot).toMatchObject({ accepted: true, pending: false, sentHex: "#00FF00" });
+	});
+
+	it("never sends a preview when connecting on its own", async () => {
+		const { rgb } = await setup();
+		rgb.live = false;
+		void rgb.adjust("hue", 120);
+		await rgb.connect();
+		expect(colors()).toEqual(["255"]);
+		expect(rgb.snapshot).toMatchObject({ hex: "#00FF00", pending: true, sentHex: "#FF0000" });
+	});
+
+	it("reports success even if a dial turns while the command is on its way", async () => {
+		const { rgb } = await setup();
+		await rgb.connect();
+		rgb.live = false;
+		const applying = rgb.applyRgb({ red: 0, green: 0, blue: 255 });
+		void rgb.adjust("hue", 30);
+		expect(await applying).toBe(true);
+		expect(rgb.snapshot.pending).toBe(true);
+	});
+
+	it("opens another session once when a press finds the old one lost", async () => {
+		let lost = false;
+		const { rgb } = await setup((method) => {
+			if (method === "POST") lost = false;
+			return lost ? "5" : "0";
+		});
+		await rgb.connect();
+		calls.length = 0;
+		lost = true;
+		expect(await rgb.applyRgb(RED)).toBe(true);
+		expect(methods()).toEqual(["PUT", "POST", "PUT"]);
+	});
+
+	it("repeats the accepted color only when idle, without logging or touching the preview", async () => {
+		const onAccepted = vi.fn();
+		const { rgb } = await setup(undefined, { onAccepted });
+		await rgb.keepAlive(0);
+		expect(calls).toEqual([]);
+		await rgb.connect();
+		rgb.live = false;
+		void rgb.adjust("hue", 120);
+		calls.length = 0;
+		logs.length = 0;
+		await rgb.keepAlive(60_000);
+		expect(calls).toEqual([]);
+		await rgb.keepAlive(0);
+		expect(colors()).toEqual(["255"]);
+		expect(logs).toEqual([]);
+		expect(onAccepted).toHaveBeenCalledOnce();
+		expect(rgb.snapshot).toMatchObject({ hex: "#00FF00", pending: true, state: "connected" });
+	});
+
+	it("reports a service that fails while the session is kept open", async () => {
+		let code = "0";
+		const { rgb } = await setup(() => code);
+		await rgb.connect();
+		code = "5";
+		await rgb.keepAlive(0);
+		expect(rgb.snapshot.state).toBe("acquisitionError");
+		expect(logs.some((line) => line.includes("result 5 RESULT_NOT_INIT"))).toBe(true);
 	});
 
 	it("acquires once and applies BGR values to every category in one command", async () => {
 		const { rgb } = await setup();
-		await rgb.applyRgb({ red: 255, green: 100, blue: 0 });
-		expect(await Promise.all([rgb.connect(), rgb.connect()])).toEqual([true, true]);
+		expect(await Promise.all([rgb.applyRgb({ red: 255, green: 100, blue: 0 }), rgb.connect(), rgb.connect()])).toEqual([true, true, true]);
 		await rgb.connect();
 		expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual(["POST /AuraSDK", "PUT /AuraSDK/AuraDevice"]);
 		expect(JSON.parse(calls[0]!.body)).toEqual({ category: "SDK" });
@@ -194,22 +260,6 @@ describe("ASUS session", () => {
 		expect(rgb.snapshot.hsv.hue).toBe(15);
 	});
 
-	it.each(["Motherboard", "Motherboard_LED_Strip", "VGA", "Dram"])("tests only %s after explicit confirmation", async (category) => {
-		const { rgb } = await setup();
-		const diagnostic = new CategoryDiagnostic(rgb);
-		expect(() => diagnostic.prepare(category, "#FF6400")).toThrow("Conecte");
-		await rgb.connect();
-		calls.length = 0;
-		const { token } = diagnostic.prepare(category, "#FF6400");
-		expect(calls).toHaveLength(0);
-		expect((await diagnostic.confirm(token)).response).toContain("result 0");
-		expect(JSON.parse(calls[0]!.body).data).toEqual([{ device: category, range: "all", color: "25855", apply: "true" }]);
-		await expect(diagnostic.confirm(token)).rejects.toThrow("inválida");
-		expect(calls).toHaveLength(1);
-		// The shared color is no longer known to be on every device.
-		expect(rgb.snapshot).toMatchObject({ state: "connected", accepted: false });
-	});
-
 	it("never overlaps commands and stops the queue after a failure", async () => {
 		let active = 0;
 		let overlapped = false;
@@ -223,31 +273,15 @@ describe("ASUS session", () => {
 			return undefined;
 		});
 		await rgb.connect();
-		await Promise.all([rgb.diagnoseCategory("VGA", RED), rgb.adjust("hue", 5), rgb.diagnoseCategory("Dram", RED)]);
+		await Promise.all([rgb.adjust("hue", 5), rgb.adjust("value", -5), rgb.show(RED)]);
 		expect(overlapped).toBe(false);
 
 		calls.length = 0;
 		fail = true;
-		await Promise.allSettled([rgb.diagnoseCategory("VGA", RED), rgb.adjust("hue", 5), rgb.diagnoseCategory("Dram", RED)]);
+		await Promise.allSettled([rgb.adjust("hue", 5), rgb.adjust("value", -5), rgb.show({ red: 0, green: 0, blue: 255 })]);
 		expect(calls).toHaveLength(1);
 		expect(rgb.snapshot.state).toBe("communicationError");
 	});
 
-	it("rejects expired or invalid confirmations without sending", async () => {
-		const { rgb } = await setup();
-		await rgb.connect();
-		calls.length = 0;
-		const diagnostic = new CategoryDiagnostic(rgb);
-		expect(() => diagnostic.prepare("other", "#FF0000")).toThrow("Categoria inválida");
-		expect(() => diagnostic.prepare("VGA", "red")).toThrow();
-		const { token } = diagnostic.prepare("VGA", "#FF0000");
-		vi.useFakeTimers();
-		try {
-			vi.advanceTimersByTime(30_001);
-			await expect(diagnostic.confirm(token)).rejects.toThrow("expirada");
-		} finally {
-			vi.useRealTimers();
-		}
-		expect(calls).toHaveLength(0);
-	});
+
 });

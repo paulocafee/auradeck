@@ -1,6 +1,6 @@
 import { AsusRequestError, AsusRestError } from "../rgb/asus-rest-provider.js";
-import type { AsusCategory, RgbProvider } from "../rgb/rgb-provider.js";
-import { hsvToRgb, rgbToHex, rgbToHsv, type HsvColor, type RgbColor } from "../utils/color.js";
+import type { RgbProvider } from "../rgb/rgb-provider.js";
+import { hexToRgb, hsvToHex, hsvToRgb, rgbToHex, rgbToHsv, type HsvColor, type RgbColor } from "../utils/color.js";
 import type { ServiceStatus } from "./asus-bridge-client.js";
 
 /**
@@ -21,16 +21,24 @@ export type ConnectionState =
 export type RgbSnapshot = {
 	/** The provider accepted exactly the current color. It does not prove a physical change. */
 	readonly accepted: boolean;
+	/** Color on the dials. It is only a preview while `pending`. */
 	readonly hex: string;
 	readonly hsv: HsvColor;
 	readonly lastAttempt: string | undefined;
 	readonly lastError: string | undefined;
 	readonly lastOperation: string;
+	/** The dials show a color that the user has not confirmed. */
+	readonly pending: boolean;
 	readonly resumed: boolean;
 	readonly rgb: RgbColor;
 	readonly sending: boolean;
+	/** Last color accepted in this session. */
+	readonly sentHex: string | undefined;
 	readonly simulated: boolean;
 	readonly state: ConnectionState;
+	/** Last confirmed color: the one sent to the devices. */
+	readonly target: HsvColor;
+	readonly targetHex: string;
 };
 
 export type RgbControllerOptions = {
@@ -46,14 +54,16 @@ export type RgbControllerOptions = {
 const delay = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /**
- * Owns the shared color and the provider session. Every provider call goes through one queue.
+ * Owns the shared color and the provider session. Turning a dial changes the shown color; confirming makes it the target. Every provider call goes through one queue.
  */
 export class RgbController {
+	/** Whether turning a dial applies the color without confirmation. */
+	public live = false;
 	private connectAttempt: Promise<boolean> | undefined;
 	private dirty = false;
 	private forced = false;
-	private hsv: HsvColor = rgbToHsv({ red: 124, green: 58, blue: 237 });
 	private lastAttempt: string | undefined;
+	private lastCommandAt = 0;
 	private lastError: string | undefined;
 	private lastOperation = "nenhuma";
 	private readonly listeners: (() => void)[] = [];
@@ -67,7 +77,9 @@ export class RgbController {
 	private sent: string | undefined;
 	private servicePid: number | undefined;
 	private readonly servicePollMs: number;
+	private shown: HsvColor = rgbToHsv({ red: 255, green: 0, blue: 0 });
 	private state: ConnectionState = "disconnected";
+	private target: HsvColor = this.shown;
 	private touched = false;
 	private writing: Promise<boolean> | undefined;
 
@@ -83,47 +95,59 @@ export class RgbController {
 	}
 
 	public get snapshot(): RgbSnapshot {
-		const rgb = hsvToRgb(this.hsv);
+		const rgb = hsvToRgb(this.shown);
 		const hex = rgbToHex(rgb);
+		const targetHex = hsvToHex(this.target);
 		return {
-			accepted: this.state === "connected" && this.sent === hex,
+			accepted: this.isAccepted() && hex === targetHex,
 			hex,
-			hsv: this.hsv,
+			hsv: this.shown,
 			lastAttempt: this.lastAttempt,
 			lastError: this.lastError,
 			lastOperation: this.lastOperation,
+			pending: hex !== targetHex,
 			resumed: this.resumed,
 			rgb,
 			sending: this.sending,
+			sentHex: this.isConnected() ? this.sent : undefined,
 			simulated: this.provider.simulated,
 			state: this.state,
+			target: this.target,
+			targetHex,
 		};
 	}
 
 	/**
-	 * Turns one dial. Never rejects: a failed command is reported once, through the state.
+	 * Turns one dial: only a preview, unless `live` is on. Never rejects: a failed command is reported once, through the state.
 	 * @param channel HSV channel.
 	 * @param delta Degrees for hue, percentage points otherwise.
-	 * @returns Whether the provider accepted the newest color.
+	 * @returns Whether the provider accepted the newest color; false for a preview.
 	 */
 	public adjust(channel: keyof HsvColor, delta: number): Promise<boolean> {
-		const next = this.hsv[channel] + delta;
-		return this.change({
-			...this.hsv,
+		const next = this.shown[channel] + delta;
+		this.shown = {
+			...this.shown,
 			[channel]: channel === "hue" ? ((next % 360) + 360) % 360 : Math.min(100, Math.max(0, next)),
-		}, false);
+		};
+		this.touched = true;
+		if (!this.live) {
+			this.notify();
+			return Promise.resolve(false);
+		}
+		this.target = this.shown;
+		return this.request(false);
 	}
 
 	/**
-	 * Sends the current color again, even when it did not change.
+	 * Confirms the shown color, connecting first when needed.
 	 * @returns Whether the provider accepted it.
 	 */
 	public apply(): Promise<boolean> {
-		return this.change(this.hsv, true);
+		return this.confirm(this.shown);
 	}
 
 	public applyRgb(color: RgbColor): Promise<boolean> {
-		return this.change(rgbToHsv(color), true);
+		return this.confirm(rgbToHsv(color));
 	}
 
 	/**
@@ -148,7 +172,7 @@ export class RgbController {
 	}
 
 	/**
-	 * Acquires control and sends the current color. Only call on explicit user request.
+	 * Acquires control and sends the confirmed color, never a preview.
 	 * @returns Whether control was acquired and the color accepted.
 	 */
 	public connect(): Promise<boolean> {
@@ -160,20 +184,22 @@ export class RgbController {
 	}
 
 	/**
-	 * Sends one explicitly confirmed category test.
-	 * @param category ASUS REST category.
-	 * @param color Test color, independent of the shared one.
+	 * Repeats the last accepted color when the session has been idle. The ASUS service crashed on the first
+	 * command after minutes without any, and never after pauses under a minute and a half.
+	 * @param idleMs Idle time that calls for a repetition.
 	 */
-	public async diagnoseCategory(category: AsusCategory, color: RgbColor): Promise<void> {
+	public async keepAlive(idleMs: number): Promise<void> {
+		const isIdle = (): boolean => this.sent !== undefined && !this.dirty && Date.now() - this.lastCommandAt >= idleMs;
+		if (this.provider.simulated || !this.isConnected() || !isIdle()) {
+			return;
+		}
+		// A failure is already reported by the queue.
 		await this.exclusive(async () => {
-			this.sending = true;
-			this.record(`enviando teste ${category} ${rgbToHex(color)}`);
-			await this.provider.setCategoryColor(category, color);
-			// The devices may now differ from the shared color.
-			this.sent = undefined;
-			this.sending = false;
-			this.record(`teste ${category} ${rgbToHex(color)} aceito; confirme visualmente`);
-		});
+			if (isIdle()) {
+				await this.provider.setColor(hexToRgb(this.sent!), true);
+				this.lastCommandAt = Date.now();
+			}
+		}).catch(() => undefined);
 	}
 
 	/**
@@ -187,9 +213,22 @@ export class RgbController {
 		const { hue, saturation, value: brightness } = value as Partial<HsvColor>;
 		if ([hue, saturation, brightness].every((item) => typeof item === "number" && Number.isFinite(item) && item >= 0)
 			&& hue! < 360 && saturation! <= 100 && brightness! <= 100) {
-			this.hsv = { hue: hue!, saturation: saturation!, value: brightness! };
+			this.shown = { hue: hue!, saturation: saturation!, value: brightness! };
+			this.target = this.shown;
 			this.notify();
 		}
+	}
+
+	/**
+	 * Sends a color without forcing a connection, for rotation while `live` is on.
+	 * @param color New color.
+	 * @returns Whether the provider accepted it.
+	 */
+	public show(color: RgbColor): Promise<boolean> {
+		this.shown = rgbToHsv(color);
+		this.target = this.shown;
+		this.touched = true;
+		return this.request(false);
 	}
 
 	public subscribe(listener: () => void): void {
@@ -210,7 +249,7 @@ export class RgbController {
 		}
 		this.servicePid = service?.pid;
 		try {
-			this.resumed = (await this.provider.connect(hsvToRgb(this.hsv))) === "resumed";
+			this.resumed = (await this.provider.connect(hsvToRgb(this.target))) === "resumed";
 		} catch (error) {
 			await this.fail(error, true);
 			return false;
@@ -220,11 +259,21 @@ export class RgbController {
 		return this.request(true);
 	}
 
-	private change(color: HsvColor, force: boolean): Promise<boolean> {
+	private async confirm(color: HsvColor): Promise<boolean> {
 		hsvToRgb(color);
-		this.hsv = { ...color };
+		this.shown = { ...color };
+		this.target = this.shown;
 		this.touched = true;
-		return this.request(force);
+		if (this.state === "connected") {
+			if (await this.request(true)) {
+				return true;
+			}
+			// Still connected means a newer color replaced this one. Otherwise the session was already lost: open another, once.
+			if (this.isConnected()) {
+				return false;
+			}
+		}
+		return this.connect();
 	}
 
 	private async drain(): Promise<boolean> {
@@ -236,7 +285,7 @@ export class RgbController {
 					const { forced } = this;
 					this.dirty = false;
 					this.forced = false;
-					const color = hsvToRgb(this.hsv);
+					const color = hsvToRgb(this.target);
 					const hex = rgbToHex(color);
 					if (!forced && this.sent === hex) {
 						return;
@@ -245,6 +294,7 @@ export class RgbController {
 					this.notify();
 					await this.provider.setColor(color);
 					this.sent = hex;
+					this.lastCommandAt = Date.now();
 					this.onAccepted(color);
 					this.sending = false;
 					this.record(`${hex} ${this.provider.simulated ? "simulado" : "aceito pela ASUS"}`);
@@ -255,7 +305,7 @@ export class RgbController {
 		}
 		this.dirty = false;
 		this.writing = undefined;
-		return this.snapshot.accepted;
+		return this.isAccepted();
 	}
 
 	private enter(state: ConnectionState, error: string): void {
@@ -311,6 +361,14 @@ export class RgbController {
 			}
 			await delay(this.servicePollMs);
 		}
+	}
+
+	private isAccepted(): boolean {
+		return this.isConnected() && this.sent === hsvToHex(this.target);
+	}
+
+	private isConnected(): boolean {
+		return this.state === "connected";
 	}
 
 	private notify(): void {
