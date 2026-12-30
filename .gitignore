@@ -18,6 +18,8 @@ logs/
 /local/
 /*.png
 /*.jpg
+/*.mp4
+/*.mov
 *.bundle
 
 # Editor and system files
