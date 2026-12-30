@@ -59,7 +59,7 @@ export class AuraDeckPlugin {
 			readService: (): Promise<ServiceStatus | undefined> => this.bridge.readGameService(),
 		}),
 	});
-	private services = "";
+	private services: string | undefined;
 	private readonly session = new AutoConnect(
 		this.rgb,
 		probeAsusRest,
@@ -121,8 +121,8 @@ export class AuraDeckPlugin {
 		await this.favorites.restore(stored.then(({ favorites, favoritesVersion }) => (favoritesVersion === FAVORITES_VERSION ? favorites : undefined)));
 		const { autoConnect, color, favorites, favoritesVersion, live } = await stored;
 		if (favoritesVersion !== FAVORITES_VERSION) {
-			// The user chose to start over in 0.6.0; the old list stays in the log.
-			logInfo(`Favoritos reiniciados. Lista anterior: ${JSON.stringify(favorites ?? [])}`);
+			// Lists from test versions start over; the old one stays in the log. A new installation has none.
+			if (favorites) logInfo(`Favoritos reiniciados. Lista anterior: ${JSON.stringify(favorites)}`);
 			await this.settings.update({ favorites: undefined, favoritesVersion: FAVORITES_VERSION });
 		}
 		this.rgb.live = live === true;
@@ -139,9 +139,11 @@ export class AuraDeckPlugin {
 	private async logServices(): Promise<void> {
 		const status = await this.bridge.status().catch(() => undefined);
 		const services = status?.services.map(({ name, pid, state }) => `${name}=${state}${pid ? ` (PID ${pid})` : ""}`).join(", ") ?? "Bridge sem resposta";
+		const starting = this.services === undefined && !status;
 		if (services !== this.services) {
 			this.services = services;
-			logInfo(`Serviços: ${services}`);
+			// The bridge is still opening on the first check.
+			if (!starting) logInfo(`Serviços: ${services}`);
 		}
 	}
 

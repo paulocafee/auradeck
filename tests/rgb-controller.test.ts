@@ -116,6 +116,7 @@ describe("ASUS session", () => {
 		await rgb.keepAlive(0);
 		expect(rgb.snapshot.state).toBe("acquisitionError");
 		expect(logs.some((line) => line.includes("result 5 RESULT_NOT_INIT"))).toBe(true);
+		expect(logs.some((line) => line.includes("falha ao repetir a cor sozinho, após 0 repetições"))).toBe(true);
 	});
 
 	it("acquires once and applies BGR values to every category in one command", async () => {

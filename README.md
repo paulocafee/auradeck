@@ -75,6 +75,14 @@ O AuraDeck não inicia nem reinicia serviços do Windows. Para fazer isso, abra 
 Restart-Service "GameSDK Service"
 ```
 
+**O serviço para com frequência?** É uma falha conhecida do próprio GameSDK Service, que pode fechar sozinho. As luzes ficam como estão, mas não mudam até ele voltar. Você pode pedir ao Windows para religá-lo:
+
+1. Abra o menu Iniciar, digite `services.msc` e tecle Enter.
+2. Dê dois cliques em **GameSDK Service** e abra a aba **Recuperação**.
+3. Nas três opções de falha, escolha **Reiniciar o serviço** e confirme.
+
+Quando o serviço volta, o AuraDeck reconecta sozinho e reaplica a cor.
+
 **Uma parte do PC não mudou de cor?** Confira se ela aparece no Aura Sync do Armoury Crate. O AuraDeck só alcança o que o serviço da ASUS controla.
 
 **Acabou de ligar o PC?** O AuraDeck espera cerca de um minuto antes de conectar sozinho, para a ASUS reconhecer os componentes.
@@ -84,6 +92,7 @@ Restart-Service "GameSDK Service"
 - Aplica uma cor estática; não cria efeitos nem animações.
 - Todos os componentes recebem a mesma cor.
 - Não controla teclados, mouses e outros periféricos.
+- Depende do GameSDK Service, da ASUS. Se ele parar, as cores só voltam a mudar quando ele for religado.
 
 ## Privacidade
 
@@ -119,7 +128,7 @@ Para testar sem hardware ASUS, abra o Stream Deck com a variável de ambiente `A
 
 1. Atualize a versão em `package.json`, `package-lock.json`, `manifest.json` e `AuraDeck.AsusBridge.csproj`, e descreva as mudanças no [CHANGELOG](CHANGELOG.md).
 2. Rode os testes e `npm run package`, e envie o commit para a branch `main`.
-3. No GitHub, abra **Releases → Draft a new release** e crie a tag da versão, como `v0.7.2`.
+3. No GitHub, abra **Releases → Draft a new release** e crie a tag da versão, como `v1.0.0`.
 4. Escreva o título e as novidades, e anexe `dist\AuraDeck-<versão>.streamDeckPlugin`.
 5. Clique em **Publish release**.
 

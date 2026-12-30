@@ -72,6 +72,7 @@ export class RgbController {
 	private readonly onAccepted: (color: RgbColor) => void;
 	private queue: Promise<unknown> = Promise.resolve();
 	private readonly readService: () => Promise<ServiceStatus | undefined>;
+	private repeats = 0;
 	private resumed = false;
 	private sending = false;
 	private sent: string | undefined;
@@ -184,8 +185,8 @@ export class RgbController {
 	}
 
 	/**
-	 * Repeats the last accepted color when the session has been idle. The ASUS service crashed on the first
-	 * command after minutes without any, and never after pauses under a minute and a half.
+	 * Repeats the last accepted color when the session has been idle. The ASUS service often crashed on the first
+	 * command after minutes without any. This makes it rarer but does not prevent it: it also crashed on a repetition.
 	 * @param idleMs Idle time that calls for a repetition.
 	 */
 	public async keepAlive(idleMs: number): Promise<void> {
@@ -195,10 +196,17 @@ export class RgbController {
 		}
 		// A failure is already reported by the queue.
 		await this.exclusive(async () => {
-			if (isIdle()) {
-				await this.provider.setColor(hexToRgb(this.sent!), true);
-				this.lastCommandAt = Date.now();
+			if (!isIdle()) {
+				return;
 			}
+			try {
+				await this.provider.setColor(hexToRgb(this.sent!), true);
+			} catch (error) {
+				this.log(`RGB: falha ao repetir a cor sozinho, após ${this.repeats} repetições aceitas`);
+				throw error;
+			}
+			this.repeats++;
+			this.lastCommandAt = Date.now();
 		}).catch(() => undefined);
 	}
 
@@ -294,6 +302,7 @@ export class RgbController {
 					this.notify();
 					await this.provider.setColor(color);
 					this.sent = hex;
+					this.repeats = 0;
 					this.lastCommandAt = Date.now();
 					this.onAccepted(color);
 					this.sending = false;
